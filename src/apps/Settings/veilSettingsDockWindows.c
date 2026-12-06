@@ -61,7 +61,7 @@ void veilSettingsRenderWindows(VeilCanvas *c, const VeilState *state, const Veil
 	veilDrawText(c, t->fontFamily, 20.0, true, t->textPrimary, cx, 46.0, "Windows & Switcher");
 	veilDrawTextEllipsized(c, t->fontFamily, 12.5, false, t->textSecondary, cx, 68.0, cw, "Choose which displays and windows appear in Alt+Tab and the Dock.");
 
-	veilDrawText(c, t->fontFamily, 13.5, true, t->textPrimary, cx, 104.0, "Alt+Tab Switcher — Displays");
+	veilDrawText(c, t->fontFamily, 13.5, true, t->textPrimary, cx, 104.0, "Alt+Tab Switcher - Displays");
 	static const char *swMonOpts[2] = { "All Displays", "Active Display" };
 	double swMonPress = anim->pressedSegKind == DRAG_SEG_SW_MON ? anim->segPress.value : 0.0;
 	veilDrawSegmentedControlInteractive(c, t, cx, 114.0, cw, 36.0, swMonOpts, 2, anim->switcherAllMonitors.value, anim->switcherAllMonitors.velocity, false, false, swMonPress);
@@ -76,7 +76,7 @@ void veilSettingsRenderWindows(VeilCanvas *c, const VeilState *state, const Veil
 		anim->switcherShowMinimized.velocity
 	);
 
-	veilDrawText(c, t->fontFamily, 13.5, true, t->textPrimary, cx, 252.0, "Dock Running Windows — Displays");
+	veilDrawText(c, t->fontFamily, 13.5, true, t->textPrimary, cx, 252.0, "Dock Running Windows - Displays");
 	static const char *dockMonOpts[2] = { "All Displays", "This Display Only" };
 	double dockMonPress = anim->pressedSegKind == DRAG_SEG_DOCK_MON ? anim->segPress.value : 0.0;
 	veilDrawSegmentedControlInteractive(c, t, cx, 262.0, cw, 36.0, dockMonOpts, 2, anim->dockAllMonitors.value, anim->dockAllMonitors.velocity, false, false, dockMonPress);

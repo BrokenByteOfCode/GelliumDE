@@ -197,7 +197,7 @@ Use subagents for independent parallel tasks, broad codebase exploration, or unb
 
 When the user writes `!freshlook` (or after finishing a large change, proactively):
 
-1. Spawn a fresh-context subagent. Give it only the changed files (or diff), folder tree, and this style guide — never your reasoning or intentions.
+1. Spawn a fresh-context subagent. Give it only the changed files (or diff), folder tree, and this style guide - never your reasoning or intentions.
 2. Instruct it to be blunt and list every defect (with file, line reference, and severity `P0`/`HIGH`/`MEDIUM`/`LOW`):
    - **Architecture & Layout**: files dumped in root, files over 500–700 lines, mixed responsibilities, circular imports, domain leaking I/O.
    - **Code & Safety**: comments in code, mutation of arguments/shared state, swallowed errors, resource leaks, shell/path/IPC injection, hardcoded secrets, anti-slop wrappers/dead code, missing or flaky tests.

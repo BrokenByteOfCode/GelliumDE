@@ -24,36 +24,36 @@ A native EWMH/ICCCM window manager and built-in compositor paired with a glassmo
     <td width="50%" align="center">
       <img src="README_res/desktop-dark.png" alt="GelliumDE Dark Theme Desktop" />
       <br />
-      <sub><strong>Desktop (Dark)</strong> — Top bar, floating dock with pill blur, and <code>gellium-settings</code></sub>
+      <sub><strong>Desktop (Dark)</strong> - Top bar, floating dock with pill blur, and <code>gellium-settings</code></sub>
     </td>
     <td width="50%" align="center">
       <img src="README_res/desktop-light.png" alt="GelliumDE Light Theme Desktop" />
       <br />
-      <sub><strong>Desktop (Light)</strong> — Live theme switching across shell, WM frames, and apps</sub>
+      <sub><strong>Desktop (Light)</strong> - Live theme switching across shell, WM frames, and apps</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <img src="README_res/control-center.png" alt="GelliumDE Control Center" />
       <br />
-      <sub><strong>Control Center</strong> — Volume, network, theme, dock auto-hide, motion, and power</sub>
+      <sub><strong>Control Center</strong> - Volume, network, theme, dock auto-hide, motion, and power</sub>
     </td>
     <td width="50%" align="center">
       <img src="README_res/locator.png" alt="GelliumDE Locator Application Grid" />
       <br />
-      <sub><strong>Locator</strong> — Full-screen searchable application grid (<code>gellium-locator</code>)</sub>
+      <sub><strong>Locator</strong> - Full-screen searchable application grid (<code>gellium-locator</code>)</sub>
     </td>
   </tr>
   <tr>
     <td width="68%" align="center">
       <img src="README_res/canopener.png" alt="GelliumDE CanOpener File Dialog" />
       <br />
-      <sub><strong>CanOpener</strong> — Native file open, save, and directory chooser (<code>gellium-canopener</code>)</sub>
+      <sub><strong>CanOpener</strong> - Native file open, save, and directory chooser (<code>gellium-canopener</code>)</sub>
     </td>
     <td width="32%" align="center">
       <img src="README_res/mobile-urenium.png" alt="GelliumDE Mobile Urenium Home" width="240" />
       <br />
-      <sub><strong>Mobile Mode</strong> — Adaptive shell &amp; <code>gellium-urenium</code> grid (390&times;844)</sub>
+      <sub><strong>Mobile Mode</strong> - Adaptive shell &amp; <code>gellium-urenium</code> grid (390&times;844)</sub>
     </td>
   </tr>
 </table>
@@ -145,8 +145,8 @@ sudo dnf install \
 
 #### Optional Runtime & Test Tools
 
-- `resvg` — optional CLI rasterizer for SVG application icons
-- `xorg-server-xephyr` + `python-pillow` — required for nested multi-monitor `wm_xephyr_integration` and `GelliumMobile` tests
+- `resvg` - optional CLI rasterizer for SVG application icons
+- `xorg-server-xephyr` + `python-pillow` - required for nested multi-monitor `wm_xephyr_integration` and `GelliumMobile` tests
 
 </details>
 
@@ -158,8 +158,8 @@ cmake --build build
 ```
 
 Optional size-optimization flags in [`CMakeLists.txt`](CMakeLists.txt):
-- `-DGELLIUM_SIZE_OPT=ON` — enables `-Os`, LTO, `--gc-sections`, `--as-needed`, and stripping
-- `-DGELLIUM_NO_UNWIND=ON` — omits unwind tables for smaller binaries
+- `-DGELLIUM_SIZE_OPT=ON` - enables `-Os`, LTO, `--gc-sections`, `--as-needed`, and stripping
+- `-DGELLIUM_NO_UNWIND=ON` - omits unwind tables for smaller binaries
 
 Start a session via `~/.xinitrc` or a display manager using [`scripts/start-gellium.sh`](scripts/start-gellium.sh) and [`data/xsessions/gellium.desktop`](data/xsessions/gellium.desktop).
 
@@ -285,6 +285,6 @@ Use `corbanI18nSetCurrent` to translate static UI labels passed through Corban's
 
 ## License
 
-GelliumDE's source code and shaders are licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE).
+GelliumDE's source code and shaders are licensed under the **BSD 3-Clause License** - see [LICENSE](LICENSE).
 
 Linked system libraries use permissive licenses or permissive choices under dual licensing (`MIT`, `X11`, `HPND`, `Apache-2.0`, `BSD-3-Clause`, `libpng-2.0`, `FTL`, and `AFL-2.1`). Their license texts are tracked in [`LICENSES/`](LICENSES/) and embedded into the Settings **About** page at build time from [`LICENSES/manifest.txt`](LICENSES/manifest.txt).
