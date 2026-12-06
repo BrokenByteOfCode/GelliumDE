@@ -1,1 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
+contact_links:
+  - name: Open Issue on MSGroup (Primary Repository)
+    url: https://git.msgroup.dev/BrokenByteOfCode/GelliumDE/issues
+    about: GitHub is a read-only mirror. Please report bugs, feature requests, and translations on MSGroup.
+  - name: Open Pull Request on MSGroup
+    url: https://git.msgroup.dev/BrokenByteOfCode/GelliumDE/pulls
+    about: Submit pull requests directly on the primary MSGroup repository.

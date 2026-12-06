@@ -1,3 +1,7 @@
+> [!NOTE]
+> **GitHub is a mirror of the primary MSGroup repository.**
+> Please submit pull requests on [MSGroup](https://git.msgroup.dev/BrokenByteOfCode/GelliumDE/pulls) whenever possible.
+
 ## Summary
 
 Describe what changed and why. (Ukrainian or English is fine.)
