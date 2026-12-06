@@ -1,0 +1,62 @@
+name: Sync Bleed Branch
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - master
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-bleed
+  cancel-in-progress: false
+
+jobs:
+  sync-bleed:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'bleed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: bleed
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync master into bleed
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin master bleed
+
+          if git merge-base --is-ancestor origin/master HEAD; then
+            echo "bleed is already up to date with master."
+            exit 0
+          fi
+
+          if git merge-base --is-ancestor HEAD origin/master; then
+            git merge --ff-only origin/master
+          elif ! git merge --no-edit origin/master -m "chore: sync master into bleed after PR #${{ github.event.pull_request.number }}"; then
+            git merge --abort || true
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          git push origin bleed
+
+      - name: Notify on merge conflict
+        if: failure() && steps.sync.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" \
+            --body "Could not automatically sync \`master\` into \`bleed\` due to merge conflicts. Please merge \`origin/master\` into \`bleed\` locally and push."
