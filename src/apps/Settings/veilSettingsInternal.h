@@ -110,6 +110,7 @@ bool veilSettingsSaveConfig(VeilState *state, const char *context);
 bool veilSettingsSendIpc(const char *cmd);
 
 void veilSettingsSyncAnimImmediate(const VeilState *state);
+void veilSettingsSetWindowIcon(Display *dpy, Window win, VeilColor accent);
 void veilSettingsBeginControlDrag(SettingsDrag kind, double mx);
 void veilSettingsApplyDrag(VeilState *state, double mx);
 void veilSettingsFinishDrag(VeilState *state, double mx);

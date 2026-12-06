@@ -157,6 +157,7 @@ void veilSettingsOpen(VeilState *state, int monitorIndex)
 			"Gellium Settings",
 			mask
 		);
+		veilSettingsSetWindowIcon(state->display, r->win, state->tokens.accent);
 
 		r->wmDelete = XInternAtom(state->display, "WM_DELETE_WINDOW", False);
 		r->wmSyncRequest = XInternAtom(state->display, "_NET_WM_SYNC_REQUEST", False);

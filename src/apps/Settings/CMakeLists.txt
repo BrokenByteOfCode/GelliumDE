@@ -13,6 +13,7 @@ gellium_generate_about(
 add_executable(gellium-settings
 	main.c
 	veilSettings.c
+	veilSettingsIcon.c
 	veilSettingsWindow.c
 	veilSettingsDrag.c
 	veilSettingsAppearance.c
