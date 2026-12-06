@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a new feature or improvement (Ukrainian or English)
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write this proposal in **Ukrainian** or **English** (using a translator is fine).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What workflow or limitation does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should it behave in gellium-wm, gellium-shell, or gellium-ctl?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or Notes
+      description: Any trade-offs, compatibility notes, or constraints.

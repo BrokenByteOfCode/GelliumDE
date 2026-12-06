@@ -1,0 +1,158 @@
+name: Issue Auto Triage
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Classify and label issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          EXISTING_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import re
+          import subprocess
+
+          LABEL_METADATA = {
+              "copyright": ("B60205", "Copyright, attribution, or license compliance"),
+              "urgent": ("D93F0B", "Requires immediate maintainer attention"),
+              "priority: high": ("E99695", "High priority issue"),
+              "localization": ("0E8A16", "UI or documentation translation"),
+              "language-request": ("1D76DB", "Request for a new language"),
+              "kudos": ("FBCA04", "Community appreciation and thanks"),
+          }
+
+          def matches_any(text, patterns):
+              for pattern in patterns:
+                  if re.search(pattern, text):
+                      return True
+              return False
+
+          def detect_labels(title, body):
+              title_lower = title.lower()
+              combined = f"{title_lower}\n{body.lower()}"
+              labels = set()
+
+              copyright_patterns = (
+                  r"^\[copyright\]",
+                  r"\bcopyright\b",
+                  r"\bdmca\b",
+                  r"\btakedown\b",
+                  r"\binfringement\b",
+                  r"\battribution\b",
+                  r"\btrademark\b",
+                  r"\blicense violation\b",
+                  r"\bgpl\b",
+                  r"авторськ",
+                  r"копірайт",
+                  r"порушення ліценз",
+              )
+              if matches_any(combined, copyright_patterns):
+                  labels.update(("copyright", "urgent", "priority: high"))
+
+              language_patterns = (
+                  r"^\[language\]",
+                  r"\brequested language\b",
+                  r"\badd .{0,25}language\b",
+                  r"\blanguage support\b",
+                  r"\bsupport for .{0,25}language\b",
+                  r"\bi wanna see\b",
+                  r"\bi want to see .{0,40}because\b",
+                  r"\btranslat(e|ion)\b",
+                  r"\blocali[sz]ation\b",
+                  r"\bi18n\b",
+                  r"\bl10n\b",
+                  r"локалізац",
+                  r"переклад",
+                  r"додати мов",
+                  r"підтримк[ауи] .{0,25}мов",
+              )
+              if matches_any(combined, language_patterns):
+                  labels.update(("localization", "language-request"))
+
+              kudos_patterns = (
+                  r"^\[kudos\]",
+                  r"\bkudos\b",
+                  r"\bthank(s| you) for (the |this )?(project|work|de|wm|shell)\b",
+                  r"\bgreat project\b",
+                  r"\bawesome project\b",
+                  r"\blove this project\b",
+                  r"дякую за про[єе]кт",
+                  r"чудовий про[єе]кт",
+              )
+              bug_indicators = (
+                  r"^\[bug\]",
+                  r"\bsteps to reproduce\b",
+                  r"\bsegfault\b",
+                  r"\bcrash\b",
+                  r"\bstack ?trace\b",
+              )
+              if matches_any(title_lower, (r"^\[kudos\]",)) or (
+                  matches_any(combined, kudos_patterns)
+                  and not matches_any(combined, bug_indicators)
+                  and "copyright" not in labels
+              ):
+                  labels.add("kudos")
+
+              return labels
+
+          def ensure_labels_exist(repo, labels):
+              result = subprocess.run(
+                  ["gh", "label", "list", "--repo", repo, "--limit", "200", "--json", "name"],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              existing = {item["name"].lower() for item in json.loads(result.stdout)}
+              for label in sorted(labels):
+                  if label.lower() in existing:
+                      continue
+                  color, description = LABEL_METADATA[label]
+                  subprocess.run(
+                      [
+                          "gh",
+                          "label",
+                          "create",
+                          label,
+                          "--repo",
+                          repo,
+                          "--color",
+                          color,
+                          "--description",
+                          description,
+                      ],
+                      check=True,
+                  )
+
+          repo = os.environ["GH_REPO"]
+          issue_number = os.environ["ISSUE_NUMBER"]
+          title = os.environ.get("ISSUE_TITLE", "")
+          body = os.environ.get("ISSUE_BODY", "")
+          existing_raw = os.environ.get("EXISTING_LABELS", "")
+          existing = {item.strip().lower() for item in existing_raw.split(",") if item.strip()}
+
+          detected = detect_labels(title, body)
+          to_add = sorted(label for label in detected if label.lower() not in existing)
+
+          if not to_add:
+              raise SystemExit(0)
+
+          ensure_labels_exist(repo, to_add)
+          subprocess.run(
+              ["gh", "issue", "edit", issue_number, "--repo", repo, "--add-label", ",".join(to_add)],
+              check=True,
+          )
+          EOF

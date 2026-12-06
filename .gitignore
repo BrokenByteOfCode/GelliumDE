@@ -1,0 +1,47 @@
+# Build directories
+build/
+cmake-build-*/
+out/
+
+# CMake & Ninja artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+Makefile
+build.ninja
+.ninja_deps
+.ninja_log
+compile_commands.json
+
+# Compiled binaries, objects & generated shader headers
+*.o
+*.obj
+*.a
+*.so
+*.spv
+*_shaders_spv.h
+gellium-wm
+gellium-shell
+gellium-ctl
+test_wm_layout
+test_config
+test_display
+test_renderer
+test_ui
+test_comp
+
+# Python & test cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Tooling, editors & OS
+.cache/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

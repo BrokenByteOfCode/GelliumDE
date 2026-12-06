@@ -1,0 +1,44 @@
+name: Language Request
+description: Request UI or documentation support for a new language (Ukrainian or English)
+title: "[Language]: "
+labels: ["localization", "language-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write this request in **Ukrainian** or **English** (using a translator is fine).
+  - type: input
+    id: language
+    attributes:
+      label: Requested Language
+      description: Language name and locale code if known.
+      placeholder: "Ukrainian (uk_UA), Polish (pl_PL), Japanese (ja_JP)"
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why do you want to see this language?
+      description: Share why this language matters for you or your community.
+      placeholder: "Hey! I want to see Language X because..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Where is this language needed?
+      options:
+        - label: gellium-shell UI
+        - label: gellium-wm titlebars and messages
+        - label: gellium-ctl CLI output
+        - label: Documentation
+  - type: dropdown
+    id: help
+    attributes:
+      label: Can you help with translation or testing?
+      options:
+        - Yes, I can translate
+        - Yes, I can review or test
+        - No, just requesting
+    validations:
+      required: true

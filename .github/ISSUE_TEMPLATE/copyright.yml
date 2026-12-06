@@ -1,0 +1,40 @@
+name: Copyright or Licensing Notice (Urgent)
+description: Urgent notice regarding copyright, attribution, DMCA, or license compliance
+title: "[Copyright]: "
+labels: ["copyright", "urgent", "priority: high"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Copyright and licensing issues are kept and prioritized as urgent. You can write in **Ukrainian** or **English**.
+  - type: dropdown
+    id: notice_type
+    attributes:
+      label: Notice Type
+      options:
+        - Missing attribution or license header
+        - Third party code or asset concern
+        - Trademark or naming concern
+        - DMCA or takedown request
+        - Other licensing inquiry
+    validations:
+      required: true
+  - type: textarea
+    id: location
+    attributes:
+      label: Affected Files or Assets
+      description: Exact file paths, commits, or resources in this repository.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and Requested Action
+      description: Explain the issue and what change or resolution is required.
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: Preferred Contact
+      description: Optional email or handle if follow up outside GitHub is needed.

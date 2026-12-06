@@ -1,0 +1,47 @@
+#ifndef VEIL_TOKENS_H
+#define VEIL_TOKENS_H
+
+#include "state/veilConfig.h"
+
+typedef struct
+{
+	double r;
+	double g;
+	double b;
+	double a;
+} VeilColor;
+
+typedef struct
+{
+	VeilColor barSurface;
+	VeilColor dockSurface;
+	VeilColor panelSurface;
+	VeilColor cardSurface;
+	VeilColor controlSurface;
+	VeilColor hoverSurface;
+	VeilColor border;
+	VeilColor hairline;
+	VeilColor titleActiveSurface;
+	VeilColor titleInactiveSurface;
+	VeilColor titleActiveBorder;
+	VeilColor titleInactiveBorder;
+	VeilColor titleButtonHover;
+	VeilColor textPrimary;
+	VeilColor textSecondary;
+	VeilColor accent;
+	VeilColor accentText;
+	VeilColor danger;
+	VeilColor success;
+	VeilColor shadow;
+	double radiusSmall;
+	double radiusMedium;
+	double radiusLarge;
+	const char *fontFamily;
+	const char *monoFamily;
+} VeilTokens;
+
+void veilTokensResolve(const VeilConfig *config, VeilTokens *tokens);
+VeilColor veilTokensAccentColor(VeilAccentId accentId);
+const char *veilTokensAccentLabel(VeilAccentId accentId);
+
+#endif

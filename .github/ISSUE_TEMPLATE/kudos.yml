@@ -1,0 +1,16 @@
+name: Kudos / Thank You
+description: Leave appreciation or general positive feedback for the project
+title: "[Kudos]: "
+labels: ["kudos"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for checking out GelliumDE. You can write in **Ukrainian** or **English**.
+  - type: textarea
+    id: message
+    attributes:
+      label: Message
+      placeholder: "Thank you for the project!"
+    validations:
+      required: true

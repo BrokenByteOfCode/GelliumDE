@@ -1,0 +1,117 @@
+add_executable(test_wm_layout
+	unit/testWmLayout.c
+	"${CMAKE_SOURCE_DIR}/src/wm/wmLayout.c"
+)
+target_include_directories(test_wm_layout PRIVATE
+	"${CMAKE_SOURCE_DIR}/src"
+	"${CMAKE_SOURCE_DIR}/src/core"
+	${X11_INCLUDE_DIRS}
+)
+target_compile_options(test_wm_layout PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME wm_layout COMMAND test_wm_layout)
+
+add_executable(test_config
+	unit/testConfig.c
+)
+target_link_libraries(test_config PRIVATE corban_base)
+target_compile_options(test_config PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME config_tokens_anim COMMAND test_config)
+
+add_executable(test_display
+	unit/testDisplay.c
+	"${CMAKE_SOURCE_DIR}/src/de/services/display/veilDisplay.c"
+)
+target_include_directories(test_display PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/de"
+	"${CMAKE_SOURCE_DIR}/src/core"
+	${X11_INCLUDE_DIRS}
+)
+target_link_libraries(test_display PRIVATE m)
+target_compile_options(test_display PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME display_layout COMMAND test_display)
+
+add_executable(test_renderer
+	unit/testRenderer.c
+)
+target_link_libraries(test_renderer PRIVATE corban_renderer)
+target_compile_options(test_renderer PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME renderer COMMAND test_renderer)
+
+add_executable(test_ui
+	unit/testUi.c
+)
+target_link_libraries(test_ui PRIVATE corban)
+target_compile_options(test_ui PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME ui_module COMMAND test_ui)
+
+add_executable(test_i18n
+	unit/testI18n.c
+)
+target_link_libraries(test_i18n PRIVATE corban)
+target_compile_options(test_i18n PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME i18n_fallback COMMAND test_i18n)
+
+add_executable(test_tray
+	unit/testTray.c
+)
+target_link_libraries(test_tray PRIVATE
+	corban
+)
+target_compile_options(test_tray PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME tray_monochrome COMMAND test_tray)
+
+add_executable(test_comp
+	unit/testComp.c
+)
+target_link_libraries(test_comp PRIVATE gellium_wm_comp_backends)
+target_compile_options(test_comp PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME compositor COMMAND test_comp)
+
+add_executable(test_snap_preview
+	unit/testSnapPreview.c
+	"${CMAKE_SOURCE_DIR}/src/wm/wmSnapPreview.c"
+	"${CMAKE_SOURCE_DIR}/src/wm/wmLayout.c"
+)
+target_include_directories(test_snap_preview PRIVATE
+	"${CMAKE_SOURCE_DIR}/src"
+	"${CMAKE_SOURCE_DIR}/src/core"
+	${X11_INCLUDE_DIRS}
+	${XFIXES_INCLUDE_DIRS}
+)
+target_link_libraries(test_snap_preview PRIVATE
+	corban_renderer
+	${X11_LIBRARIES}
+	${XFIXES_LIBRARIES}
+	m
+)
+target_compile_options(test_snap_preview PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME snap_preview COMMAND test_snap_preview)
+
+add_executable(test_canopener
+	unit/testCanOpener.c
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+)
+target_include_directories(test_canopener PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+)
+target_compile_options(test_canopener PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME canopener_core COMMAND test_canopener)
+
+add_test(
+	NAME wm_xephyr_integration
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}"
+)
+
+add_test(
+	NAME GelliumMobile
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testGelliumMobile.py" "${CMAKE_BINARY_DIR}"
+)
+
+find_program(DBUS_RUN_SESSION NAMES dbus-run-session)
+find_program(GDBUS NAMES gdbus)
+if(DBUS_RUN_SESSION AND GDBUS)
+	add_test(
+		NAME portal_settings
+		COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testPortalSettings.py" "$<TARGET_FILE:gellium-portal>"
+	)
+endif()

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=GelliumDE
+Comment=Animated translucent Xorg desktop environment
+Exec=/usr/local/bin/start-gellium.sh
+TryExec=/usr/local/bin/start-gellium.sh
+Type=Application
+DesktopNames=Gellium

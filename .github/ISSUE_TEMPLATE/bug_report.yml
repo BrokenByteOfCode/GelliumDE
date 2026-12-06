@@ -1,0 +1,66 @@
+name: Bug Report
+description: Report a bug or crash in GelliumDE (Ukrainian or English)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write this report in **Ukrainian** or **English** (using a translator is fine).
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of what happened and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start gellium-wm and gellium-shell
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - gellium-wm
+        - gellium-wm compositor
+        - gellium-shell
+        - gellium-ctl
+        - renderer / ui
+        - build / packaging
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Active Backend
+      options:
+        - Vulkan
+        - GLX (compositor)
+        - Software
+        - Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Distro, GPU/driver, Xorg/Xephyr, and monitor layout (`xrandr --query`).
+      placeholder: |
+        OS:
+        GPU / Driver:
+        Display / Monitors:
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Output
+      description: Relevant terminal output, backtrace, or ctest failure logs.
+      render: text

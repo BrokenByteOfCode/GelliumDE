@@ -1,0 +1,20 @@
+GelliumDE|BSD-3-Clause|LICENSE
+Xlib|X11|LICENSES/libx11.txt
+Xext|X11|LICENSES/libxext.txt
+Xrandr|HPND|LICENSES/libxrandr.txt
+Xrender|HPND|LICENSES/libxrender.txt
+Xfixes|HPND|LICENSES/libxfixes.txt
+Xcomposite|HPND|LICENSES/libxcomposite.txt
+Xdamage|HPND|LICENSES/libxdamage.txt
+XCB|X11|LICENSES/libxcb.txt
+libglvnd|MIT|LICENSES/libglvnd.txt
+Vulkan Headers|MIT|LICENSES/vulkan-headers.txt
+Vulkan Loader|Apache-2.0|LICENSES/vulkan-loader.txt
+FreeType|FTL|LICENSES/freetype.txt
+Fontconfig|HPND|LICENSES/fontconfig.txt
+libpng|libpng-2.0|LICENSES/libpng.txt
+libjpeg-turbo|BSD-3-Clause AND IJG|LICENSES/libjpeg-turbo.txt
+D-Bus|AFL-2.1|LICENSES/dbus.txt
+flag-icons|MIT|LICENSES/flag-icons.txt
+devicon|MIT|LICENSES/devicon.txt
+simple-icons|CC0-1.0|LICENSES/simple-icons.txt

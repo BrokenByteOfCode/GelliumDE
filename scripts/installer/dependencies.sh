@@ -1,0 +1,131 @@
+installer_dependency_hint()
+{
+	case "${DISTRO_ID}" in
+		debian|ubuntu|linuxmint|pop)
+			installer_log DEPS "Debian/Ubuntu package hint: ${PRIVILEGE_PREFIX}apt install build-essential cmake ninja-build pkg-config glslc libx11-dev libxext-dev libxrandr-dev libxrender-dev libxfixes-dev libxcomposite-dev libxdamage-dev libx11-xcb-dev libxcb1-dev libxcb-dri3-dev libvulkan-dev libgl-dev libfreetype-dev libfontconfig1-dev libpng-dev libjpeg-dev libdbus-1-dev"
+			;;
+		fedora|rhel|centos|rocky|almalinux)
+			installer_log DEPS "Fedora/RHEL package hint: ${PRIVILEGE_PREFIX}dnf install gcc cmake ninja-build pkgconf-pkg-config shaderc libX11-devel libXext-devel libXrandr-devel libXrender-devel libXfixes-devel libXcomposite-devel libXdamage-devel libx11-xcb-devel libxcb-devel vulkan-headers mesa-libGL-devel freetype-devel fontconfig-devel libpng-devel libjpeg-turbo-devel dbus-devel"
+			;;
+		arch|manjaro|endeavouros)
+			installer_log DEPS "Arch package hint: ${PRIVILEGE_PREFIX}pacman -S --needed base-devel cmake ninja pkgconf shaderc libx11 libxext libxrandr libxrender libxfixes libxcomposite libxdamage libxcb vulkan-headers libglvnd freetype2 fontconfig libpng libjpeg-turbo dbus"
+			;;
+		opensuse*|suse)
+			installer_log DEPS "openSUSE package hint: ${PRIVILEGE_PREFIX}zypper install gcc cmake ninja pkg-config shaderc libX11-devel libXext-devel libXrandr-devel libXrender-devel libXfixes-devel libXcomposite-devel libXdamage-devel libxcb-devel vulkan-headers Mesa-libGL-devel freetype2-devel fontconfig-devel libpng16-devel libjpeg8-devel dbus-1-devel"
+			;;
+		alpine)
+			installer_log DEPS "Alpine package hint: ${PRIVILEGE_PREFIX}apk add build-base cmake ninja pkgconf shaderc-dev libx11-dev libxext-dev libxrandr-dev libxrender-dev libxfixes-dev libxcomposite-dev libxdamage-dev libxcb-dev vulkan-headers mesa-dev freetype-dev fontconfig-dev libpng-dev libjpeg-turbo-dev dbus-dev"
+			;;
+		freebsd)
+			installer_log DEPS "FreeBSD package hint: ${PRIVILEGE_PREFIX}pkg install cmake ninja pkgconf shaderc libX11 libXext libXrandr libXrender libXfixes libXcomposite libXdamage libxcb vulkan-headers mesa-libs freetype2 fontconfig png jpeg-turbo dbus"
+			;;
+		openbsd)
+			installer_log DEPS 'OpenBSD: install CMake, Ninja, pkgconf, shaderc/glslc, X11/XCB, Vulkan, Mesa, FreeType, Fontconfig, PNG, JPEG, and D-Bus development packages with pkg_add or ports; confirm Vulkan/XCB DRI3 support is available.'
+			;;
+		netbsd)
+			installer_log DEPS 'NetBSD: install CMake, Ninja, pkgconf, shaderc/glslc, X11/XCB, Vulkan, Mesa, FreeType, Fontconfig, PNG, JPEG, and D-Bus development packages with pkgin or pkgsrc; confirm Vulkan/XCB DRI3 support is available.'
+			;;
+		*)
+			installer_log DEPS 'Install CMake, Ninja (optional), pkg-config, glslc, X11/XCB, Vulkan, OpenGL, FreeType, Fontconfig, PNG, JPEG, and D-Bus development packages for this platform.'
+			;;
+	esac
+}
+
+installer_check_build_dependencies()
+{
+	local missing=()
+	local tool
+	for tool in cmake pkg-config; do
+		if ! command -v "${tool}" >/dev/null 2>&1; then
+			missing+=("${tool}")
+		fi
+	done
+	if ! command -v glslc >/dev/null 2>&1; then
+		missing+=(glslc)
+	fi
+	if ((${#missing[@]} > 0)); then
+		installer_log ERROR "Missing build tools: ${missing[*]}"
+		installer_dependency_hint
+		return 1
+	fi
+
+	local missing_modules=()
+	local module
+	local required_modules=(x11 xext xrandr xrender xfixes xcomposite xdamage x11-xcb xcb xcb-dri3 vulkan gl freetype2 fontconfig libpng libjpeg dbus-1)
+	for module in "${required_modules[@]}"; do
+		if ! pkg-config --exists "${module}"; then
+			missing_modules+=("${module}")
+		fi
+	done
+	if ((${#missing_modules[@]} > 0)); then
+		installer_log ERROR "Missing development modules: ${missing_modules[*]}"
+		installer_dependency_hint
+		return 1
+	fi
+}
+
+installer_install_build_dependencies()
+{
+	local packages=()
+	local manager=""
+	case "${DISTRO_ID}" in
+		debian|ubuntu|linuxmint|pop)
+			manager="apt-get"
+			packages=(build-essential cmake ninja-build pkg-config glslc libx11-dev libxext-dev libxrandr-dev libxrender-dev libxfixes-dev libxcomposite-dev libxdamage-dev libx11-xcb-dev libxcb1-dev libxcb-dri3-dev libvulkan-dev libgl-dev libfreetype-dev libfontconfig1-dev libpng-dev libjpeg-dev libdbus-1-dev)
+			;;
+		fedora|rhel|centos|rocky|almalinux)
+			manager="dnf"
+			packages=(gcc cmake ninja-build pkgconf-pkg-config shaderc libX11-devel libXext-devel libXrandr-devel libXrender-devel libXfixes-devel libXcomposite-devel libXdamage-devel libx11-xcb-devel libxcb-devel vulkan-headers mesa-libGL-devel freetype-devel fontconfig-devel libpng-devel libjpeg-turbo-devel dbus-devel)
+			;;
+		arch|manjaro|endeavouros)
+			manager="pacman"
+			packages=(base-devel cmake ninja pkgconf shaderc libx11 libxext libxrandr libxrender libxfixes libxcomposite libxdamage libxcb vulkan-headers libglvnd freetype2 fontconfig libpng libjpeg-turbo dbus)
+			;;
+		opensuse*|suse)
+			manager="zypper"
+			packages=(gcc cmake ninja pkg-config shaderc libX11-devel libXext-devel libXrandr-devel libXrender-devel libXfixes-devel libXcomposite-devel libXdamage-devel libxcb-devel vulkan-headers Mesa-libGL-devel freetype2-devel fontconfig-devel libpng16-devel libjpeg8-devel dbus-1-devel)
+			;;
+		alpine)
+			manager="apk"
+			packages=(build-base cmake ninja pkgconf shaderc-dev libx11-dev libxext-dev libxrandr-dev libxrender-dev libxfixes-dev libxcomposite-dev libxdamage-dev libxcb-dev vulkan-headers mesa-dev freetype-dev fontconfig-dev libpng-dev libjpeg-turbo-dev dbus-dev)
+			;;
+		freebsd)
+			manager="pkg"
+			packages=(cmake ninja pkgconf shaderc libX11 libXext libXrandr libXrender libXfixes libXcomposite libXdamage libxcb vulkan-headers mesa-libs freetype2 fontconfig png jpeg-turbo dbus)
+			;;
+		*)
+			installer_log ERROR 'Automatic dependency installation is not configured for this OS; use the package hints above'
+			return 1
+			;;
+	esac
+
+	if ! command -v "${manager}" >/dev/null 2>&1; then
+		installer_log ERROR "Required package manager not found: ${manager}"
+		return 1
+	fi
+	NEEDS_PRIVILEGE=1
+	installer_request_privilege
+	installer_log DEPS "Installing build dependencies with ${manager}"
+	case "${manager}" in
+		apt-get)
+			installer_run_privileged apt-get update
+			installer_run_privileged apt-get install -y "${packages[@]}"
+			;;
+		dnf)
+			installer_run_privileged dnf install -y "${packages[@]}"
+			;;
+		pacman)
+			installer_run_privileged pacman -S --needed --noconfirm "${packages[@]}"
+			;;
+		zypper)
+			installer_run_privileged zypper --non-interactive install "${packages[@]}"
+			;;
+		apk)
+			installer_run_privileged apk add --no-cache "${packages[@]}"
+			;;
+		pkg)
+			installer_run_privileged pkg install -y "${packages[@]}"
+			;;
+	esac
+	NEEDS_PRIVILEGE=0
+}
