@@ -171,13 +171,27 @@ static bool parseFileChooserRequest(DBusMessage *message, bool isSave, FileChoos
 	return true;
 }
 
-static const char *resolveCanOpenerBinary(void)
+static const char *resolveCanOpenerBinary(char *siblingBuf, size_t siblingBufSize)
 {
 	const char *envBin = getenv("GELLIUM_CANOPENER_BIN");
 	if (envBin != NULL && envBin[0] != '\0' && access(envBin, X_OK) == 0)
 	{
 		return envBin;
 	}
+
+	char selfExe[4096];
+	ssize_t len = readlink("/proc/self/exe", selfExe, sizeof(selfExe) - 1);
+	if (len > 0)
+	{
+		selfExe[len] = '\0';
+		char *dir = dirname(selfExe);
+		int n = snprintf(siblingBuf, siblingBufSize, "%s/gellium-canopener", dir);
+		if (n > 0 && (size_t)n < siblingBufSize && access(siblingBuf, X_OK) == 0)
+		{
+			return siblingBuf;
+		}
+	}
+
 #ifdef GELLIUM_CANOPENER_BIN
 	if (access(GELLIUM_CANOPENER_BIN, X_OK) == 0)
 	{
@@ -210,7 +224,8 @@ static uint32_t runCanOpener(const FileChooserRequest *req, char uris[PORTAL_FC_
 		dup2(pipeFds[1], STDOUT_FILENO);
 		close(pipeFds[1]);
 
-		const char *bin = resolveCanOpenerBinary();
+		char siblingBuf[4096];
+		const char *bin = resolveCanOpenerBinary(siblingBuf, sizeof(siblingBuf));
 		const char *argv[16];
 		int argc = 0;
 		argv[argc++] = bin;
