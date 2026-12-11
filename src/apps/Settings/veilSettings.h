@@ -10,6 +10,7 @@ void veilSettingsInit(VeilState *state);
 void veilSettingsOpen(VeilState *state, int monitorIndex);
 void veilSettingsClose(VeilState *state);
 bool veilSettingsIsOpen(void);
+Window veilSettingsWindow(void);
 bool veilSettingsUpdate(VeilState *state, double dt);
 void veilSettingsRender(VeilState *state);
 bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev);

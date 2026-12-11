@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import ctypes
 import os
+import select
 import shutil
 import signal
 import struct
@@ -10,7 +11,6 @@ import tempfile
 import time
 
 BUILD_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath("build")
-TEST_DISPLAY = ":54"
 MOBILE_W = 390
 MOBILE_H = 844
 
@@ -114,6 +114,45 @@ def get_geometry(dpy, win):
 	return (x.value, y.value, w.value, h.value)
 
 
+def spawn_display_server(argv, env=None):
+	read_fd, write_fd = os.pipe()
+	try:
+		proc = subprocess.Popen(
+			argv + ["-displayfd", str(write_fd)],
+			env=env,
+			pass_fds=(write_fd,),
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL
+		)
+	except BaseException:
+		os.close(read_fd)
+		os.close(write_fd)
+		raise
+	os.close(write_fd)
+	buf = b""
+	deadline = time.monotonic() + 10.0
+	while time.monotonic() < deadline and b"\n" not in buf:
+		if proc.poll() is not None:
+			break
+		ready, _, _ = select.select([read_fd], [], [], 0.2)
+		if ready:
+			chunk = os.read(read_fd, 64)
+			if not chunk:
+				break
+			buf += chunk
+	os.close(read_fd)
+	displayNumber = buf.decode("ascii", errors="replace").strip()
+	if not displayNumber.isdigit():
+		if proc.poll() is None:
+			proc.terminate()
+			try:
+				proc.wait(timeout=2)
+			except subprocess.TimeoutExpired:
+				proc.kill()
+		raise RuntimeError(f"{argv[0]} did not report a display number (exit={proc.poll()}, data={buf!r})")
+	return proc, ":" + displayNumber
+
+
 def wait_for_display(disp_str, timeout=6.0):
 	deadline = time.monotonic() + timeout
 	while time.monotonic() < deadline:
@@ -167,7 +206,6 @@ def main():
 
 	tmp_dir = tempfile.mkdtemp(prefix="gellium-mobile-test-")
 	env = os.environ.copy()
-	env["DISPLAY"] = TEST_DISPLAY
 	env["HOME"] = tmp_dir
 	env["XDG_CONFIG_HOME"] = os.path.join(tmp_dir, ".config")
 	env["XDG_DATA_HOME"] = os.path.join(tmp_dir, ".local", "share")
@@ -177,6 +215,7 @@ def main():
 	os.makedirs(env["XDG_DATA_HOME"], exist_ok=True)
 	os.makedirs(env["XDG_RUNTIME_DIR"], exist_ok=True)
 
+	xvfb = None
 	xephyr = None
 	wm = None
 	shell = None
@@ -185,12 +224,19 @@ def main():
 	dpy = None
 
 	try:
-		xephyr = subprocess.Popen(
-			["Xephyr", TEST_DISPLAY, "-screen", f"{MOBILE_W}x{MOBILE_H}", "-ac", "-noreset"],
-			stdout=subprocess.DEVNULL,
-			stderr=subprocess.DEVNULL,
+		hostEnv = os.environ.copy()
+		if shutil.which("Xvfb") is not None:
+			xvfb, hostDisplay = spawn_display_server(
+				["Xvfb", "-screen", "0", f"{MOBILE_W}x{MOBILE_H}x24", "-ac", "-nolisten", "tcp"]
+			)
+			hostEnv["DISPLAY"] = hostDisplay
+
+		xephyr, testDisplay = spawn_display_server(
+			["Xephyr", "-screen", f"{MOBILE_W}x{MOBILE_H}", "-ac", "-noreset"],
+			env=hostEnv
 		)
-		dpy = wait_for_display(TEST_DISPLAY)
+		env["DISPLAY"] = testDisplay
+		dpy = wait_for_display(testDisplay)
 		scr = libx11.XDefaultScreen(dpy)
 		root = libx11.XRootWindow(dpy, scr)
 		assert libx11.XDisplayWidth(dpy, scr) == MOBILE_W
@@ -256,6 +302,7 @@ def main():
 		if dpy:
 			libx11.XCloseDisplay(dpy)
 		stop_proc(xephyr)
+		stop_proc(xvfb)
 		shutil.rmtree(tmp_dir, ignore_errors=True)
 
 

@@ -481,7 +481,7 @@ void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEven
 		}
 		return;
 	}
-	if (ev->xany.window != app->win)
+	if (!veilX11EventMatchesWindow(ev, app->win))
 	{
 		return;
 	}

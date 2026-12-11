@@ -285,6 +285,10 @@ void wmEwmhPublishClientState(WmState *state, const WmClient *client)
 		atoms[count++] = state->atoms.netWmStateMaximizedHorz;
 		atoms[count++] = state->atoms.netWmStateMaximizedVert;
 	}
+	else if (client->snappedZone == WM_SNAP_LEFT || client->snappedZone == WM_SNAP_RIGHT)
+	{
+		atoms[count++] = state->atoms.netWmStateMaximizedVert;
+	}
 	if (client->fullscreen)
 	{
 		atoms[count++] = state->atoms.netWmStateFullscreen;
@@ -306,6 +310,10 @@ void wmEwmhPublishClientState(WmState *state, const WmClient *client)
 	{
 		XChangeProperty(state->display, client->frame, state->atoms.netWmState, XA_ATOM, 32, PropModeReplace, (const unsigned char *)atoms, count);
 	}
+
+	Atom snappedAtom = XInternAtom(state->display, "_GELLIUM_WM_SNAPPED", False);
+	unsigned long snappedVal = (client->snappedZone != WM_SNAP_NONE) ? 1UL : 0UL;
+	XChangeProperty(state->display, client->client, snappedAtom, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)&snappedVal, 1);
 
 	unsigned long desktop = client->sticky ? 0xFFFFFFFFUL : 0UL;
 	XChangeProperty(state->display, client->client, state->atoms.netWmDesktop, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)&desktop, 1);

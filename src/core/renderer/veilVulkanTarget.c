@@ -172,6 +172,25 @@ bool veilVulkanTargetResize(VeilVulkanContext *ctx, void *impl, int width, int h
 	return true;
 }
 
+void veilVulkanTargetGetSize(const void *impl, int *outWidth, int *outHeight)
+{
+	const VulkanTarget *t = (const VulkanTarget *)impl;
+	if (t == NULL)
+	{
+		return;
+	}
+	int w = (t->swapchain != VK_NULL_HANDLE && !t->swapchainDirty && t->extent.width > 0) ? (int)t->extent.width : t->width;
+	int h = (t->swapchain != VK_NULL_HANDLE && !t->swapchainDirty && t->extent.height > 0) ? (int)t->extent.height : t->height;
+	if (outWidth != NULL && w > 0)
+	{
+		*outWidth = w;
+	}
+	if (outHeight != NULL && h > 0)
+	{
+		*outHeight = h;
+	}
+}
+
 bool veilVulkanTargetSubmit(VeilVulkanContext *ctx, void *impl, const VeilCanvas *canvas)
 {
 	VulkanTarget *t = (VulkanTarget *)impl;

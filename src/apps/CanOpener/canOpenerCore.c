@@ -23,41 +23,58 @@ static int compareEntries(const void *a, const void *b)
 	return strcasecmp(ea->name, eb->name);
 }
 
-static void addPlaceIfExists(CanOpenerModel *model, const char *label, const char *path)
-{
-	if (model->placeCount >= 8 || path == NULL || path[0] == '\0')
-	{
-		return;
-	}
-	struct stat st;
-	if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
-	{
-		return;
-	}
-	CanOpenerPlace *p = &model->places[model->placeCount++];
-	snprintf(p->label, sizeof(p->label), "%s", label);
-	snprintf(p->path, sizeof(p->path), "%s", path);
-}
-
 void canOpenerModelBuildPlaces(CanOpenerModel *model)
 {
-	model->placeCount = 0;
-	const char *home = getenv("HOME");
-	if (home != NULL && home[0] != '\0')
+	if (model == NULL)
 	{
-		addPlaceIfExists(model, "Home", home);
-		char sub[CAN_OPENER_PATH_MAX];
-		static const char *subNames[4] = { "Desktop", "Documents", "Downloads", "Pictures" };
-		for (int i = 0; i < 4; i++)
+		return;
+	}
+	VeilPlacesList list;
+	veilPlacesLoad(&list);
+	model->placeCount = 0;
+	for (int i = 0; i < list.count && model->placeCount < VEIL_PLACES_MAX; i++)
+	{
+		CanOpenerPlace *p = &model->places[model->placeCount++];
+		snprintf(p->label, sizeof(p->label), "%s", list.items[i].label);
+		snprintf(p->path, sizeof(p->path), "%s", list.items[i].path);
+	}
+}
+
+bool canOpenerModelIsFavourite(const CanOpenerModel *model, const char *dirPath)
+{
+	if (model == NULL || dirPath == NULL || dirPath[0] == '\0')
+	{
+		return false;
+	}
+	for (int i = 0; i < model->placeCount; i++)
+	{
+		if (strcmp(model->places[i].path, dirPath) == 0)
 		{
-			int n = snprintf(sub, sizeof(sub), "%s/%s", home, subNames[i]);
-			if (n > 0 && (size_t)n < sizeof(sub))
-			{
-				addPlaceIfExists(model, subNames[i], sub);
-			}
+			return true;
 		}
 	}
-	addPlaceIfExists(model, "Filesystem", "/");
+	return false;
+}
+
+bool canOpenerModelToggleFavourite(CanOpenerModel *model, const char *dirPath)
+{
+	if (model == NULL || dirPath == NULL || dirPath[0] == '\0')
+	{
+		return false;
+	}
+	VeilPlacesList list;
+	veilPlacesLoad(&list);
+	bool added = false;
+	if (!veilPlacesToggle(&list, dirPath, &added))
+	{
+		return false;
+	}
+	if (!veilPlacesSave(&list))
+	{
+		return false;
+	}
+	canOpenerModelBuildPlaces(model);
+	return true;
 }
 
 void canOpenerModelInit(CanOpenerModel *model, CanOpenerMode mode)

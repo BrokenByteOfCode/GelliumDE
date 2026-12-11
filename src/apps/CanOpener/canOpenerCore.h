@@ -1,6 +1,8 @@
 #ifndef CAN_OPENER_CORE_H
 #define CAN_OPENER_CORE_H
 
+#include "state/veilPlaces.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -45,13 +47,15 @@ typedef struct
 	int entryCount;
 	int entryCap;
 	int focusedIndex;
-	CanOpenerPlace places[8];
+	CanOpenerPlace places[VEIL_PLACES_MAX];
 	int placeCount;
 } CanOpenerModel;
 
 void canOpenerModelInit(CanOpenerModel *model, CanOpenerMode mode);
 void canOpenerModelDestroy(CanOpenerModel *model);
 void canOpenerModelBuildPlaces(CanOpenerModel *model);
+bool canOpenerModelIsFavourite(const CanOpenerModel *model, const char *dirPath);
+bool canOpenerModelToggleFavourite(CanOpenerModel *model, const char *dirPath);
 bool canOpenerModelLoadDir(CanOpenerModel *model, const char *dirPath);
 bool canOpenerModelGoParent(CanOpenerModel *model);
 void canOpenerModelToggleSelect(CanOpenerModel *model, int index, bool multiMod);

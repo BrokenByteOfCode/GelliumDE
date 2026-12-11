@@ -99,15 +99,21 @@ static void parseCliArgs(int argc, char **argv, CanOpenerModel *model, char *ini
 			i++;
 			if (strcmp(argv[i], "save") == 0)
 			{
-				canOpenerModelInit(model, CAN_OPENER_MODE_SAVE);
+				model->mode = CAN_OPENER_MODE_SAVE;
+				snprintf(model->title, sizeof(model->title), "Save File");
+				snprintf(model->acceptLabel, sizeof(model->acceptLabel), "Save");
 			}
 			else if (strcmp(argv[i], "dir") == 0)
 			{
-				canOpenerModelInit(model, CAN_OPENER_MODE_DIR);
+				model->mode = CAN_OPENER_MODE_DIR;
+				snprintf(model->title, sizeof(model->title), "Select Folder");
+				snprintf(model->acceptLabel, sizeof(model->acceptLabel), "Select Folder");
 			}
 			else
 			{
-				canOpenerModelInit(model, CAN_OPENER_MODE_OPEN);
+				model->mode = CAN_OPENER_MODE_OPEN;
+				snprintf(model->title, sizeof(model->title), "Open File");
+				snprintf(model->acceptLabel, sizeof(model->acceptLabel), "Open");
 			}
 		}
 		else if (strcmp(argv[i], "--title") == 0 && i + 1 < argc)
@@ -135,6 +141,11 @@ static void parseCliArgs(int argc, char **argv, CanOpenerModel *model, char *ini
 			model->printUri = true;
 		}
 	}
+}
+
+static void dispatchCanOpenerEvent(VeilState *state, const XEvent *ev, void *userData)
+{
+	canOpenerWindowHandleEvent(state, (CanOpenerApp *)userData, ev);
 }
 
 int main(int argc, char **argv)
@@ -191,6 +202,9 @@ int main(int argc, char **argv)
 	char confPath[1024] = "";
 	struct timespec confMtime = { 0, 0 };
 	off_t confSize = 0;
+	struct timespec placesMtime = { 0, 0 };
+	off_t placesSize = 0;
+	veilPlacesHasChanged(&placesMtime, &placesSize);
 	const char *home = getenv("HOME");
 	if (home != NULL && home[0] != '\0')
 	{
@@ -205,18 +219,19 @@ int main(int argc, char **argv)
 
 	while (app.running && !gSignalStop)
 	{
-		while (XPending(state.display) > 0)
-		{
-			XEvent ev;
-			XNextEvent(state.display, &ev);
-			canOpenerWindowHandleEvent(&state, &app, &ev);
-		}
+		veilX11PumpWindowEvents(&state, app.win, dispatchCanOpenerEvent, &app);
 
 		double now = veilAnimNowSec();
 		if (now - lastConfCheck >= 0.25)
 		{
 			lastConfCheck = now;
-			if (pollThemeConfigChange(&state, &app, confPath, &confMtime, &confSize))
+			bool changed = pollThemeConfigChange(&state, &app, confPath, &confMtime, &confSize);
+			if (veilPlacesHasChanged(&placesMtime, &placesSize))
+			{
+				canOpenerModelBuildPlaces(&app.model);
+				changed = true;
+			}
+			if (changed)
 			{
 				canOpenerRender(&state, &app);
 			}

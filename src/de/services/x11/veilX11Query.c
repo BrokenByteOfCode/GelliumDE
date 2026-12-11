@@ -11,6 +11,22 @@
 #include <stdio.h>
 #include <string.h>
 
+static bool hasCardinalFlag(Display *dpy, Window win, Atom prop)
+{
+	unsigned long *data = NULL;
+	unsigned long count = 0;
+	if (!veilX11GetCardinals(dpy, win, prop, &data, &count))
+	{
+		return false;
+	}
+	bool set = (count > 0 && data != NULL && data[0] != 0);
+	if (data != NULL)
+	{
+		XFree(data);
+	}
+	return set;
+}
+
 static void readWindowTitle(Display *dpy, Window win, char *out, int outSize)
 {
 	out[0] = '\0';
@@ -333,7 +349,10 @@ void veilX11RefreshWindows(VeilState *state)
 		client->fullscreen = veilX11HasAtomInProperty(state->display, win, netWmState, stateFullscreen);
 		bool maxH = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxHorz);
 		bool maxV = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxVert);
+		Atom snappedAtom = veilX11InternAtom(state->display, "_GELLIUM_WM_SNAPPED");
+		bool hasSnapped = hasCardinalFlag(state->display, win, snappedAtom);
 		client->maximized = !client->fullscreen && maxH && maxV;
+		client->snapped = !client->fullscreen && (maxV || hasSnapped);
 		client->active = (win == state->activeWindow);
 
 		XWindowAttributes attrs;
@@ -392,7 +411,10 @@ void veilX11RefreshWindowGeometries(VeilState *state)
 		client->fullscreen = veilX11HasAtomInProperty(state->display, client->xid, netWmState, stateFullscreen);
 		bool maxH = veilX11HasAtomInProperty(state->display, client->xid, netWmState, stateMaxHorz);
 		bool maxV = veilX11HasAtomInProperty(state->display, client->xid, netWmState, stateMaxVert);
+		Atom snappedAtom = veilX11InternAtom(state->display, "_GELLIUM_WM_SNAPPED");
+		bool hasSnapped = hasCardinalFlag(state->display, client->xid, snappedAtom);
 		client->maximized = !client->fullscreen && maxH && maxV;
+		client->snapped = !client->fullscreen && (maxV || hasSnapped);
 
 		XWindowAttributes attrs;
 		if (XGetWindowAttributes(state->display, client->xid, &attrs))
@@ -445,7 +467,10 @@ bool veilX11RefreshClientByWindow(VeilState *state, Window win)
 	client->fullscreen = veilX11HasAtomInProperty(state->display, win, netWmState, stateFullscreen);
 	bool maxH = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxHorz);
 	bool maxV = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxVert);
+	Atom snappedAtom = veilX11InternAtom(state->display, "_GELLIUM_WM_SNAPPED");
+	bool hasSnapped = hasCardinalFlag(state->display, win, snappedAtom);
 	client->maximized = !client->fullscreen && maxH && maxV;
+	client->snapped = !client->fullscreen && (maxV || hasSnapped);
 
 	XWindowAttributes attrs;
 	if (XGetWindowAttributes(state->display, win, &attrs))

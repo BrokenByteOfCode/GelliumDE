@@ -93,9 +93,32 @@ add_executable(test_canopener
 )
 target_include_directories(test_canopener PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(test_canopener PRIVATE
+	corban_base
 )
 target_compile_options(test_canopener PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME canopener_core COMMAND test_canopener)
+
+add_executable(test_file_manager
+	unit/testFileManager.c
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerOps.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerAutocomplete.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerIcons.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+)
+target_include_directories(test_file_manager PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(test_file_manager PRIVATE
+	corban_canvas
+)
+target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME file_manager_core COMMAND test_file_manager)
 
 add_test(
 	NAME wm_xephyr_integration
@@ -113,5 +136,9 @@ if(DBUS_RUN_SESSION AND GDBUS)
 	add_test(
 		NAME portal_settings
 		COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testPortalSettings.py" "$<TARGET_FILE:gellium-portal>"
+	)
+	add_test(
+		NAME portal_file_chooser
+		COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testPortalFileChooser.py" "$<TARGET_FILE:gellium-portal>"
 	)
 endif()

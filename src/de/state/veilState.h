@@ -34,6 +34,7 @@ typedef struct
 	char wmClass[128];
 	bool minimized;
 	bool maximized;
+	bool snapped;
 	bool fullscreen;
 	bool viewable;
 	bool active;

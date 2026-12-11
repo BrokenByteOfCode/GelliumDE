@@ -44,6 +44,7 @@ void veilVulkanContextDestroy(VeilVulkanContext *ctx);
 void *veilVulkanTargetCreate(VeilVulkanContext *ctx, Window window, Visual *visual, int depth, int width, int height);
 void veilVulkanTargetDestroy(VeilVulkanContext *ctx, void *impl);
 bool veilVulkanTargetResize(VeilVulkanContext *ctx, void *impl, int width, int height);
+void veilVulkanTargetGetSize(const void *impl, int *outWidth, int *outHeight);
 bool veilVulkanTargetSubmit(VeilVulkanContext *ctx, void *impl, const VeilCanvas *canvas);
 
 #endif

@@ -112,6 +112,12 @@ static void syncShellChanges(VeilState *state)
 	}
 }
 
+static void dispatchSettingsEvent(VeilState *state, const XEvent *ev, void *userData)
+{
+	(void)userData;
+	veilSettingsHandleEvent(state, ev);
+}
+
 int main(int argc, char **argv)
 {
 	struct sigaction sa;
@@ -196,12 +202,7 @@ int main(int argc, char **argv)
 		lastFrame = now;
 		state.nowSec = now;
 
-		while (XPending(state.display) > 0)
-		{
-			XEvent ev;
-			XNextEvent(state.display, &ev);
-			veilSettingsHandleEvent(&state, &ev);
-		}
+		veilX11PumpWindowEvents(&state, veilSettingsWindow(), dispatchSettingsEvent, NULL);
 
 		if (!veilSettingsIsOpen())
 		{

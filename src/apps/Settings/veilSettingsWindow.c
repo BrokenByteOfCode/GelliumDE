@@ -567,6 +567,11 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 	return true;
 }
 
+Window veilSettingsWindow(void)
+{
+	return veilSettingsRuntime()->win;
+}
+
 bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 {
 	VeilSettingsRuntime *r = veilSettingsRuntime();
@@ -598,7 +603,7 @@ bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 		return true;
 	}
 
-	if (!r->open || r->win == None || ev->xany.window != r->win)
+	if (!r->open || !veilX11EventMatchesWindow(ev, r->win))
 	{
 		return false;
 	}

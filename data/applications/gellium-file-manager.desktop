@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=File Manager
+GenericName=File Manager
+Comment=Browse files and folders
+Exec=gellium-file-manager
+Icon=gellium-file-manager
+Terminal=false
+Categories=System;FileManager;Utility;
+StartupWMClass=gellium-file-manager
+Keywords=files;folders;directory;browser;

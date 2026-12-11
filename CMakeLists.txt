@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(GelliumDE VERSION 0.1.0 LANGUAGES C)
+project(GelliumDE VERSION 0.1.1 LANGUAGES C)
 
 set(GELLIUM_BUILD_TYPE "${CMAKE_BUILD_TYPE}")
 if(NOT GELLIUM_BUILD_TYPE)

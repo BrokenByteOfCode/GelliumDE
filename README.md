@@ -145,8 +145,8 @@ sudo dnf install \
 
 #### Optional Runtime & Test Tools
 
-- `resvg` - optional CLI rasterizer for SVG application icons
-- `xorg-server-xephyr` + `python-pillow` - required for nested multi-monitor `wm_xephyr_integration` and `GelliumMobile` tests
+- `resvg` — optional CLI rasterizer for SVG application icons
+- `xorg-server-xephyr`, `xorg-server-xvfb`, `xorg-xrandr`, `libxtst`, `python-pillow` — test-only tools for the nested `wm_xephyr_integration` and `GelliumMobile` suites (see [Test prerequisites](#test-prerequisites)); `scripts/install.sh` does not install these
 
 </details>
 
@@ -233,6 +233,43 @@ Run all unit tests and integration suites:
 ctest --test-dir build --output-on-failure
 ```
 
+Integration tests pick free X display numbers dynamically (`-displayfd`), so the suite is safe to run in parallel:
+
+```bash
+ctest --test-dir build -j4 --output-on-failure
+```
+
+### Test prerequisites
+
+Unit tests (`wm_layout`, `config_tokens_anim`, `display_layout`, `renderer`, `ui_module`, `i18n_fallback`, `tray_monochrome`, `compositor`, `snap_preview`, `canopener_core`, `file_manager_core`) need only the build dependencies above plus `python3`/`ctest`. The integration suites need extra host tools:
+
+| Tool | Needed for | If missing |
+| :--- | :--- | :--- |
+| `Xephyr` binary | `wm_xephyr_integration`, `GelliumMobile` | Tests print `SKIP` and pass |
+| `Xvfb` binary | Same (recommended) | Xephyr instead attaches to your current `DISPLAY`, so test windows appear on your real monitors; install it for headless/CI runs |
+| `xrandr` binary | `wm_xephyr_integration` (monitor layout setup) | Test fails |
+| `python3-pillow` (`PIL` module) | `wm_xephyr_integration` (screenshots) | Test fails on import |
+| `python3` | All integration tests | Tests cannot start |
+| `dbus-run-session` + `gdbus` | `portal_settings`, `portal_file_chooser` | Tests are not registered by CMake at all |
+
+Install the test tools on Arch Linux:
+
+```bash
+sudo pacman -S --needed \
+  xorg-server-xephyr xorg-server-xvfb xorg-xrandr \
+  python-pillow libxtst glib2 dbus
+```
+
+On Debian/Ubuntu:
+
+```bash
+sudo apt install \
+  xserver-xephyr xvfb x11-xserver-utils \
+  python3-pil libxtst6 libglib2.0-bin dbus
+```
+
+On other distributions, install the equivalents providing the `Xephyr`, `Xvfb`, `xrandr`, `gdbus`, and `dbus-run-session` binaries plus the Python `PIL` module.
+
 Launch interactive nested Xephyr sessions:
 
 ```bash
@@ -258,6 +295,7 @@ Launch interactive nested Xephyr sessions:
 | `wm_xephyr_integration` | End-to-end nested Xephyr session testing `gellium-wm` + `gellium-shell`, struts, SSD/CSD frames, 8-way resize, fullscreen/cross-monitor moves, live theme reload, monitor rearrangement, and `gellium-ctl restart` |
 | `GelliumMobile` | End-to-end nested Xephyr mobile viewport session (`gellium-shell` + `gellium-urenium`) |
 | `portal_settings` | D-Bus `org.freedesktop.impl.portal.Settings` integration test (enabled when `dbus-run-session` and `gdbus` are present) |
+| `portal_file_chooser` | D-Bus `org.freedesktop.impl.portal.FileChooser` integration test (enabled when `dbus-run-session` and `gdbus` are present) |
 
 </details>
 

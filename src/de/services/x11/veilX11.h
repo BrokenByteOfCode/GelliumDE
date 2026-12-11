@@ -56,4 +56,9 @@ void veilX11SetRootCursor(VeilState *state);
 void veilX11SetWindowCursor(VeilState *state, Window win, VeilCursorKind kind);
 bool veilX11HandleRootEvent(VeilState *state, const XEvent *ev);
 
+typedef void (*VeilX11WindowEventHandler)(VeilState *state, const XEvent *ev, void *userData);
+Window veilX11EventWindow(const XEvent *ev);
+bool veilX11EventMatchesWindow(const XEvent *ev, Window win);
+void veilX11PumpWindowEvents(VeilState *state, Window win, VeilX11WindowEventHandler handler, void *userData);
+
 #endif

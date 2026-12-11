@@ -42,6 +42,12 @@ static void publishPidProp(VeilState *state, bool active)
 	XFlush(state->display);
 }
 
+static void dispatchLocatorEvent(VeilState *state, const XEvent *ev, void *userData)
+{
+	(void)userData;
+	veilLocatorHandleEvent(state, ev);
+}
+
 int main(int argc, char **argv)
 {
 	int monitorIndex = -1;
@@ -103,15 +109,7 @@ int main(int argc, char **argv)
 		int timeoutMs = wasAnimating ? 16 : 250;
 		poll(&pfd, 1, timeoutMs);
 
-		while (XPending(state.display) > 0)
-		{
-			XEvent ev;
-			XNextEvent(state.display, &ev);
-			if (veilLocatorHandleEvent(&state, &ev))
-			{
-				continue;
-			}
-		}
+		veilX11PumpWindowEvents(&state, veilLocatorWindow(), dispatchLocatorEvent, NULL);
 
 		double now = veilAnimNowSec();
 		double dt = now - lastTime;

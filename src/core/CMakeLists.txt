@@ -32,6 +32,7 @@ add_custom_target(corban_shaders DEPENDS "${UI_SHADERS_HDR}")
 add_library(corban_base STATIC
 	state/veilConfig.c
 	state/veilConfigInput.c
+	state/veilPlaces.c
 	state/veilTokens.c
 	utils/veilAnim.c
 	utils/veilExec.c

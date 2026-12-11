@@ -307,6 +307,10 @@ VeilCanvas *veilRenderTargetBegin(VeilRenderTarget *target)
 		return NULL;
 	}
 
+	if (target->backend == VEIL_BACKEND_VULKAN)
+	{
+		veilVulkanTargetGetSize(target->impl, &target->width, &target->height);
+	}
 	veilCanvasReset(&target->canvas, target->width, target->height);
 	return &target->canvas;
 }
@@ -320,7 +324,9 @@ bool veilRenderTargetEnd(VeilRenderTarget *target, VeilCanvas *canvas)
 
 	if (target->backend == VEIL_BACKEND_VULKAN && target->renderer->vulkan != NULL)
 	{
-		return veilVulkanTargetSubmit(target->renderer->vulkan, target->impl, canvas);
+		bool ok = veilVulkanTargetSubmit(target->renderer->vulkan, target->impl, canvas);
+		veilVulkanTargetGetSize(target->impl, &target->width, &target->height);
+		return ok;
 	}
 
 	if (target->backend == VEIL_BACKEND_SOFTWARE && target->renderer->software != NULL)

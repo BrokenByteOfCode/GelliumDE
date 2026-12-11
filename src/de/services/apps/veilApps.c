@@ -301,12 +301,48 @@ void veilAppsLoadAll(VeilState *state)
 
 	state->appCount = 0;
 
+	const char *xdgDataHome = getenv("XDG_DATA_HOME");
 	const char *home = getenv("HOME");
-	if (home != NULL && home[0] != '\0')
+	if (xdgDataHome != NULL && xdgDataHome[0] != '\0')
 	{
-		char localDir[VEIL_PATH_MAX];
-		snprintf(localDir, sizeof(localDir), "%s/.local/share/applications", home);
-		scanDesktopDir(state, localDir);
+		char dir[VEIL_PATH_MAX];
+		snprintf(dir, sizeof(dir), "%s/applications", xdgDataHome);
+		scanDesktopDir(state, dir);
+		snprintf(dir, sizeof(dir), "%s/flatpak/exports/share/applications", xdgDataHome);
+		scanDesktopDir(state, dir);
+	}
+	else if (home != NULL && home[0] != '\0')
+	{
+		char dir[VEIL_PATH_MAX];
+		snprintf(dir, sizeof(dir), "%s/.local/share/applications", home);
+		scanDesktopDir(state, dir);
+		snprintf(dir, sizeof(dir), "%s/.local/share/flatpak/exports/share/applications", home);
+		scanDesktopDir(state, dir);
+	}
+
+	scanDesktopDir(state, "/var/lib/flatpak/exports/share/applications");
+	scanDesktopDir(state, "/var/lib/snapd/desktop/applications");
+
+	const char *xdgDataDirs = getenv("XDG_DATA_DIRS");
+	if (xdgDataDirs != NULL && xdgDataDirs[0] != '\0')
+	{
+		char dirsCopy[VEIL_PATH_MAX];
+		snprintf(dirsCopy, sizeof(dirsCopy), "%s", xdgDataDirs);
+		char *savePtr = NULL;
+		char *tok = strtok_r(dirsCopy, ":", &savePtr);
+		while (tok != NULL)
+		{
+			if (tok[0] == '/')
+			{
+				char dir[VEIL_PATH_MAX];
+				int n = snprintf(dir, sizeof(dir), "%s/applications", tok);
+				if (n > 0 && (size_t)n < sizeof(dir))
+				{
+					scanDesktopDir(state, dir);
+				}
+			}
+			tok = strtok_r(NULL, ":", &savePtr);
+		}
 	}
 
 	scanDesktopDir(state, "/usr/local/share/applications");
@@ -476,12 +512,34 @@ static bool resolveIconPath(const char *iconName, char *outPath, int outSize)
 		}
 	}
 
-	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+	static const char *extraDataDirs[] = {
+		"/var/lib/flatpak/exports/share",
+		"/var/lib/snapd/desktop",
+		"/usr/local/share",
+		"/usr/share"
+	};
+
+	if (userDataDir[0] != '\0')
 	{
-		snprintf(outPath, (size_t)outSize, "/usr/share/icons/hicolor/%s/apps/%s.png", sizes[i], iconName);
-		if (fileExists(outPath))
+		for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
 		{
-			return true;
+			int n = snprintf(outPath, (size_t)outSize, "%s/flatpak/exports/share/icons/hicolor/%s/apps/%s.png", userDataDir, sizes[i], iconName);
+			if (n > 0 && n < outSize && fileExists(outPath))
+			{
+				return true;
+			}
+		}
+	}
+
+	for (size_t d = 0; d < sizeof(extraDataDirs) / sizeof(extraDataDirs[0]); d++)
+	{
+		for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+		{
+			snprintf(outPath, (size_t)outSize, "%s/icons/hicolor/%s/apps/%s.png", extraDataDirs[d], sizes[i], iconName);
+			if (fileExists(outPath))
+			{
+				return true;
+			}
 		}
 	}
 
@@ -499,9 +557,16 @@ static bool resolveIconPath(const char *iconName, char *outPath, int outSize)
 		{
 			return true;
 		}
+		snprintf(userSvg, sizeof(userSvg), "%s/flatpak/exports/share/icons/hicolor/scalable/apps/%s.svg", userDataDir, iconName);
+		if (fileExists(userSvg) && rasterizeSvgWithResvg(userSvg, outPath, outSize))
+		{
+			return true;
+		}
 	}
 
 	static const char *svgDirs[] = {
+		"/var/lib/flatpak/exports/share/icons/hicolor/scalable/apps",
+		"/var/lib/snapd/desktop/icons/hicolor/scalable/apps",
 		"/usr/share/icons/hicolor/scalable/apps"
 	};
 

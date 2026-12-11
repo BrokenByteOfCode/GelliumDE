@@ -1,0 +1,210 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "fileManagerInternal.h"
+#include "services/x11/veilX11.h"
+
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+static volatile sig_atomic_t gSignalStop = 0;
+
+static void onSignal(int sig)
+{
+	(void)sig;
+	gSignalStop = 1;
+}
+
+static bool pollThemeConfigChange(VeilState *state, FmApp *app, const char *confPath, struct timespec *lastMtime, off_t *lastSize)
+{
+	if (confPath[0] == '\0')
+	{
+		return false;
+	}
+	struct stat st;
+	if (stat(confPath, &st) != 0)
+	{
+		return false;
+	}
+	if (st.st_mtim.tv_sec == lastMtime->tv_sec &&
+		st.st_mtim.tv_nsec == lastMtime->tv_nsec &&
+		st.st_size == *lastSize)
+	{
+		return false;
+	}
+	*lastMtime = st.st_mtim;
+	*lastSize = st.st_size;
+	veilConfigLoad(&state->config);
+	veilTokensResolve(&state->config, &state->tokens);
+	veilStateLoadLanguage(state);
+	if (state->renderer != NULL)
+	{
+		VeilFont *font = veilRendererGetFont(state->renderer);
+		veilInputSetFont(&app->pathInput, font, state->tokens.monoFamily);
+		veilInputSetFont(&app->filterInput, font, state->tokens.fontFamily);
+		veilInputSetFont(&app->promptInput, font, state->tokens.fontFamily);
+	}
+	if (app->win != None && state->display != NULL)
+	{
+		fmSetWindowIcon(state->display, app->win, state->tokens.accent);
+	}
+	return true;
+}
+
+static void parseCliArgs(int argc, char **argv, FmModel *model)
+{
+	for (int i = 1; i < argc; i++)
+	{
+		if (strcmp(argv[i], "--dir") == 0 && i + 1 < argc)
+		{
+			fmModelLoadDir(model, argv[++i], true);
+		}
+		else if (strcmp(argv[i], "--show-hidden") == 0)
+		{
+			model->showHidden = true;
+			fmModelApplyFilterAndSort(model);
+		}
+		else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc)
+		{
+			i++;
+			if (strcmp(argv[i], "grid") == 0)
+			{
+				model->viewMode = FM_VIEW_GRID;
+			}
+			else
+			{
+				model->viewMode = FM_VIEW_LIST;
+			}
+		}
+		else if (argv[i][0] != '-')
+		{
+			fmModelLoadDir(model, argv[i], true);
+		}
+	}
+}
+
+static void dispatchFmEvent(VeilState *state, const XEvent *ev, void *userData)
+{
+	fmWindowHandleEvent(state, (FmApp *)userData, ev);
+}
+
+int main(int argc, char **argv)
+{
+	VeilState state;
+	veilStateInit(&state);
+	veilConfigInitDefaults(&state.config);
+	veilConfigLoad(&state.config);
+	veilTokensResolve(&state.config, &state.tokens);
+	veilStateLoadLanguage(&state);
+
+	FmApp app;
+	memset(&app, 0, sizeof(app));
+	fmModelInit(&app.model);
+	parseCliArgs(argc, argv, &app.model);
+
+	if (!veilX11Init(&state))
+	{
+		fprintf(stderr, "gellium-file-manager: failed to connect to X11 display\n");
+		fmModelDestroy(&app.model);
+		veilStateDestroy(&state);
+		return 1;
+	}
+
+	veilX11RefreshMonitors(&state);
+	state.renderer = veilRendererCreate(state.display, state.screen, state.config.renderMode);
+	if (state.renderer == NULL)
+	{
+		fprintf(stderr, "gellium-file-manager: failed to create renderer\n");
+		fmModelDestroy(&app.model);
+		veilX11Shutdown(&state);
+		veilStateDestroy(&state);
+		return 1;
+	}
+
+	fmWindowInit(&state, &app);
+	app.viewModeAnim.value = (app.model.viewMode == FM_VIEW_GRID) ? 1.0 : 0.0;
+	app.viewModeAnim.target = app.viewModeAnim.value;
+
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = onSignal;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
+
+	int x11Fd = ConnectionNumber(state.display);
+	double lastTick = veilAnimNowSec();
+	double lastConfCheck = lastTick;
+	char confPath[1024] = "";
+	struct timespec confMtime = { 0, 0 };
+	off_t confSize = 0;
+	struct timespec placesMtime = { 0, 0 };
+	off_t placesSize = 0;
+	veilPlacesHasChanged(&placesMtime, &placesSize);
+
+	const char *home = getenv("HOME");
+	if (home != NULL && home[0] != '\0')
+	{
+		snprintf(confPath, sizeof(confPath), "%s/.config/gellium/settings.conf", home);
+		struct stat st;
+		if (stat(confPath, &st) == 0)
+		{
+			confMtime = st.st_mtim;
+			confSize = st.st_size;
+		}
+	}
+
+	while (app.running && !gSignalStop)
+	{
+		veilX11PumpWindowEvents(&state, app.win, dispatchFmEvent, &app);
+
+		double now = veilAnimNowSec();
+		if (now - lastConfCheck >= 0.25)
+		{
+			lastConfCheck = now;
+			bool changed = pollThemeConfigChange(&state, &app, confPath, &confMtime, &confSize);
+			if (veilPlacesHasChanged(&placesMtime, &placesSize))
+			{
+				fmModelReloadPlaces(&app.model);
+				changed = true;
+			}
+			if (changed)
+			{
+				fmRender(&state, &app);
+			}
+		}
+
+		double dt = now - lastTick;
+		if (dt < 0.001) { dt = 0.001; }
+		if (dt > 0.05) { dt = 0.05; }
+		lastTick = now;
+
+		bool animating = fmWindowUpdate(&state, &app, dt);
+		if (animating)
+		{
+			fmRender(&state, &app);
+		}
+
+		if (XPending(state.display) == 0 && app.running && !gSignalStop)
+		{
+			struct pollfd pfd;
+			pfd.fd = x11Fd;
+			pfd.events = POLLIN;
+			pfd.revents = 0;
+			poll(&pfd, 1, animating ? 8 : 40);
+		}
+	}
+
+	fmWindowDestroy(&state, &app);
+	fmModelDestroy(&app.model);
+	if (state.renderer != NULL)
+	{
+		veilRendererDestroy(state.renderer);
+	}
+	veilX11Shutdown(&state);
+	veilStateDestroy(&state);
+	return 0;
+}

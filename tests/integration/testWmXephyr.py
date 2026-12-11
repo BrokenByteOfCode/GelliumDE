@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import ctypes
 import os
+import select
 import shutil
 import signal
 import struct
@@ -12,7 +13,6 @@ from PIL import Image
 
 BUILD_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath("build")
 SCREENSHOT_DIR = os.environ.get("GELLIUM_TEST_SCREENSHOT_DIR", "")
-TEST_DISPLAY = ":53"
 
 
 libx11 = ctypes.CDLL("libX11.so.6")
@@ -301,6 +301,45 @@ def wait_until(fn, timeout=4.0, step=0.05):
 	return False
 
 
+def spawn_display_server(argv, env=None):
+	read_fd, write_fd = os.pipe()
+	try:
+		proc = subprocess.Popen(
+			argv + ["-displayfd", str(write_fd)],
+			env=env,
+			pass_fds=(write_fd,),
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL
+		)
+	except BaseException:
+		os.close(read_fd)
+		os.close(write_fd)
+		raise
+	os.close(write_fd)
+	buf = b""
+	deadline = time.monotonic() + 10.0
+	while time.monotonic() < deadline and b"\n" not in buf:
+		if proc.poll() is not None:
+			break
+		ready, _, _ = select.select([read_fd], [], [], 0.2)
+		if ready:
+			chunk = os.read(read_fd, 64)
+			if not chunk:
+				break
+			buf += chunk
+	os.close(read_fd)
+	displayNumber = buf.decode("ascii", errors="replace").strip()
+	if not displayNumber.isdigit():
+		if proc.poll() is None:
+			proc.terminate()
+			try:
+				proc.wait(timeout=2)
+			except subprocess.TimeoutExpired:
+				proc.kill()
+		raise RuntimeError(f"{argv[0]} did not report a display number (exit={proc.poll()}, data={buf!r})")
+	return proc, ":" + displayNumber
+
+
 def main():
 	if shutil.which("Xephyr") is None:
 		print("SKIP: Xephyr not installed")
@@ -313,20 +352,28 @@ def main():
 	try:
 		env = os.environ.copy()
 		env["HOME"] = tmp_home
-		env["DISPLAY"] = TEST_DISPLAY
 		env["XDG_RUNTIME_DIR"] = tmp_home
 		env["GELLIUM_DISABLE_SYSTEM_THEME_SYNC"] = "1"
 		os.makedirs(os.path.join(tmp_home, ".config", "gellium"), exist_ok=True)
 
-		xephyr = subprocess.Popen(
-			["Xephyr", TEST_DISPLAY, "-ac", "-br", "-noreset", "-screen", "1600x760"],
-			stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+		hostEnv = os.environ.copy()
+		if shutil.which("Xvfb") is not None:
+			xvfb, hostDisplay = spawn_display_server(
+				["Xvfb", "-screen", "0", "1600x760x24", "-ac", "-nolisten", "tcp"]
+			)
+			procs.append(xvfb)
+			hostEnv["DISPLAY"] = hostDisplay
+
+		xephyr, testDisplay = spawn_display_server(
+			["Xephyr", "-ac", "-br", "-noreset", "-screen", "1600x760"],
+			env=hostEnv
 		)
 		procs.append(xephyr)
+		env["DISPLAY"] = testDisplay
 		time.sleep(0.9)
 
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--setmonitor", "MonLeft", "1000/260x700/180+0+60", "default"], check=True)
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--setmonitor", "MonRight", "600/160x580/150+1000+0", "none"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonLeft", "1000/260x700/180+0+60", "default"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonRight", "600/160x580/150+1000+0", "none"], check=True)
 
 		wm = subprocess.Popen([os.path.join(BUILD_DIR, "gellium-wm")], env=env)
 		procs.append(wm)
@@ -337,7 +384,7 @@ def main():
 		procs.append(shell)
 		time.sleep(0.7)
 
-		dpy = libx11.XOpenDisplay(TEST_DISPLAY.encode("ascii"))
+		dpy = libx11.XOpenDisplay(testDisplay.encode("ascii"))
 		assert dpy, "failed to connect to Xephyr display"
 		root = libx11.XRootWindow(dpy, libx11.XDefaultScreen(dpy))
 		libxtst.XTestFakeMotionEvent(dpy, -1, 300, 300, 0)
@@ -631,7 +678,7 @@ def main():
 		assert wait_until(lambda: win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win1 lost after full DE restart"
 		assert wait_until(lambda: win_csd in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "minimized CSD window lost after full DE restart"
 		assert wait_until(lambda: win_right in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win_right lost after full DE restart"
-		assert get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668), \
+		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
 			f"maximized win1 ignored panel workarea after restart: {get_window_parent_and_rect(dpy, root, win1)[1]}"
 		maximized_atoms = get_prop_longs(dpy, win1, "_NET_WM_STATE")
 		assert atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ") in maximized_atoms and atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT") in maximized_atoms, \
@@ -646,10 +693,10 @@ def main():
 		assert wait_until(lambda: len(get_prop_longs(dpy, root, "_NET_WORKAREA")) >= 4 and get_prop_longs(dpy, root, "_NET_WORKAREA")[1] >= 92), \
 			f"top bar workarea lost after full DE restart"
 
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--delmonitor", "MonLeft"], check=True)
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--delmonitor", "MonRight"], check=True)
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--setmonitor", "MonLeft", "800/200x760/190+600+0", "default"], check=True)
-		subprocess.run(["xrandr", "--display", TEST_DISPLAY, "--setmonitor", "MonRight", "600/160x620/150+0+140", "none"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonLeft"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonRight"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonLeft", "800/200x760/190+600+0", "default"], check=True)
+		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonRight", "600/160x620/150+0+140", "none"], check=True)
 		subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
 		time.sleep(0.35)
 		assert wait_until(lambda: wm.poll() is None and win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), "WM crashed after monitor rearrangement"

@@ -79,7 +79,7 @@ static bool hasMaximizedWindowOnMonitor(const VeilState *state, int monitorIndex
 	for (int i = 0; i < state->clientCount; i++)
 	{
 		const VeilClientWindow *c = &state->clients[i];
-		if (!c->viewable || c->minimized || !c->maximized || c->fullscreen)
+		if (!c->viewable || c->minimized || (!c->maximized && !c->snapped) || c->fullscreen)
 		{
 			continue;
 		}

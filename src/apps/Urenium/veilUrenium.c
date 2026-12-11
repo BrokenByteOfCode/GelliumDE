@@ -352,7 +352,7 @@ bool ureniumHandleEvent(VeilState *state, const XEvent *ev)
 	for (int i = 0; i < gHomeCount; i++)
 	{
 		UreniumWin *hw = &gHomes[i];
-		if (ev->xany.window != hw->win)
+		if (!veilX11EventMatchesWindow(ev, hw->win))
 		{
 			continue;
 		}

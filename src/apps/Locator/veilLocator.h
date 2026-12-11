@@ -10,6 +10,7 @@ void veilLocatorInit(VeilState *state);
 void veilLocatorToggle(VeilState *state, int monitorIndex);
 void veilLocatorClose(VeilState *state);
 bool veilLocatorIsOpen(void);
+Window veilLocatorWindow(void);
 bool veilLocatorUpdate(VeilState *state, double dt);
 void veilLocatorRender(VeilState *state);
 bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev);

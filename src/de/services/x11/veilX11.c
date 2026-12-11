@@ -523,6 +523,7 @@ bool veilX11HandleRootEvent(VeilState *state, const XEvent *ev)
 	{
 		Atom prop = ev->xproperty.atom;
 		if (prop == veilX11InternAtom(state->display, "_NET_WM_STATE") ||
+			prop == veilX11InternAtom(state->display, "_GELLIUM_WM_SNAPPED") ||
 			prop == veilX11InternAtom(state->display, "_NET_WM_NAME") ||
 			prop == XA_WM_NAME)
 		{
@@ -547,4 +548,81 @@ bool veilX11HandleRootEvent(VeilState *state, const XEvent *ev)
 	}
 
 	return false;
+}
+
+Window veilX11EventWindow(const XEvent *ev)
+{
+	if (ev == NULL)
+	{
+		return None;
+	}
+	switch (ev->type)
+	{
+		case ConfigureNotify:
+			return ev->xconfigure.window;
+		case MapNotify:
+			return ev->xmap.window;
+		case UnmapNotify:
+			return ev->xunmap.window;
+		case DestroyNotify:
+			return ev->xdestroywindow.window;
+		case ReparentNotify:
+			return ev->xreparent.window;
+		case GravityNotify:
+			return ev->xgravity.window;
+		case CirculateNotify:
+			return ev->xcirculate.window;
+		case SelectionRequest:
+			return ev->xselectionrequest.owner;
+		case SelectionNotify:
+			return ev->xselection.requestor;
+		case SelectionClear:
+			return ev->xselectionclear.window;
+		case MappingNotify:
+			return None;
+		default:
+			return ev->xany.window;
+	}
+}
+
+bool veilX11EventMatchesWindow(const XEvent *ev, Window win)
+{
+	if (ev == NULL || win == None)
+	{
+		return false;
+	}
+	if (ev->type == SelectionRequest)
+	{
+		return ev->xselectionrequest.owner == win;
+	}
+	if (ev->type == SelectionNotify)
+	{
+		return ev->xselection.requestor == win;
+	}
+	if (ev->type == SelectionClear)
+	{
+		return ev->xselectionclear.window == win;
+	}
+	if (ev->type == ConfigureNotify)
+	{
+		return ev->xany.window == win && ev->xconfigure.window == win;
+	}
+	return ev->xany.window == win && veilX11EventWindow(ev) == win;
+}
+
+void veilX11PumpWindowEvents(VeilState *state, Window win, VeilX11WindowEventHandler handler, void *userData)
+{
+	if (state == NULL || state->display == NULL || handler == NULL)
+	{
+		return;
+	}
+	while (XPending(state->display) > 0)
+	{
+		XEvent ev;
+		XNextEvent(state->display, &ev);
+		if (veilX11EventMatchesWindow(&ev, win))
+		{
+			handler(state, &ev, userData);
+		}
+	}
 }

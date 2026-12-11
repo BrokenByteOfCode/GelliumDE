@@ -115,9 +115,10 @@ installer_install()
 	installer_install_file "${BUILD_DIR}/gellium-shell" "${BIN_DIR}/gellium-shell" 0755
 	installer_install_file "${BUILD_DIR}/gellium-settings" "${BIN_DIR}/gellium-settings" 0755
 	installer_install_file "${BUILD_DIR}/gellium-canopener" "${BIN_DIR}/gellium-canopener" 0755
+	installer_install_file "${BUILD_DIR}/gellium-file-manager" "${BIN_DIR}/gellium-file-manager" 0755
 	installer_install_file "${BUILD_DIR}/gellium-locator" "${BIN_DIR}/gellium-locator" 0755
-	installer_install_file "${BUILD_DIR}/src/corban/libcorban.so.0.1.0" "${BIN_DIR%/bin}/lib/libcorban.so.0" 0755
-	installer_install_file "${BUILD_DIR}/src/corban/libcorban_x11.so.0.1.0" "${BIN_DIR%/bin}/lib/libcorban_x11.so.0" 0755
+	installer_install_file "${BUILD_DIR}/src/corban/libcorban.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban.so.0" 0755
+	installer_install_file "${BUILD_DIR}/src/corban/libcorban_x11.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban_x11.so.0" 0755
 	installer_install_file "${BUILD_DIR}/gellium-ctl" "${BIN_DIR}/gellium-ctl" 0755
 	installer_install_file "${PROJECT_DIR}/scripts/start-gellium.sh" "${BIN_DIR}/start-gellium.sh" 0755
 	local language_data_dir="${BIN_DIR%/bin}/share"
@@ -146,11 +147,35 @@ installer_install()
 		install -d -m 0755 "${icons_dir}" "${systems_icons_dir}"
 	fi
 	installer_install_file "${PROJECT_DIR}/data/icons/flags.png" "${icons_dir}/flags.png" 0644
+	local app_icon_dir="${language_data_dir}/icons/hicolor/128x128/apps"
+	if [[ "${INSTALL_MODE}" == "system" ]] && ((EUID != 0)) && installer_needs_privilege "${app_icon_dir}"; then
+		NEEDS_PRIVILEGE=1
+		installer_request_privilege
+		installer_run_privileged install -d -m 0755 "${app_icon_dir}"
+	else
+		install -d -m 0755 "${app_icon_dir}"
+	fi
+	installer_install_file "${PROJECT_DIR}/data/icons/gellium-file-manager.png" "${app_icon_dir}/gellium-file-manager.png" 0644
 	local system_icon_file
 	for system_icon_file in "${PROJECT_DIR}"/data/icons/systems/*.png; do
 		installer_install_file "${system_icon_file}" "${systems_icons_dir}/${system_icon_file##*/}" 0644
 	done
 	installer_install_portal_files
+
+	local apps_dir="${language_data_dir}/applications"
+	if [[ "${INSTALL_MODE}" == "system" ]] && ((EUID != 0)) && installer_needs_privilege "${apps_dir}"; then
+		NEEDS_PRIVILEGE=1
+		installer_request_privilege
+		installer_run_privileged install -d -m 0755 "${apps_dir}"
+	else
+		install -d -m 0755 "${apps_dir}"
+	fi
+	local desktop_file
+	for desktop_file in "${PROJECT_DIR}"/data/applications/*.desktop; do
+		if [[ -f "${desktop_file}" ]]; then
+			installer_install_file "${desktop_file}" "${apps_dir}/${desktop_file##*/}" 0644
+		fi
+	done
 
 	if [[ -n "${SESSION_DIR}" ]]; then
 		local session_file="${BUILD_DIR}/gellium.desktop"
@@ -193,6 +218,7 @@ installer_uninstall()
 		"${BIN_DIR}/gellium-shell"
 		"${BIN_DIR}/gellium-settings"
 		"${BIN_DIR}/gellium-canopener"
+		"${BIN_DIR}/gellium-file-manager"
 		"${BIN_DIR}/gellium-locator"
 		"${BIN_DIR%/bin}/lib/libcorban.so.0"
 		"${BIN_DIR%/bin}/lib/libcorban_x11.so.0"
@@ -204,6 +230,8 @@ installer_uninstall()
 		"${language_data_dir}/gellium/language/belarusian.toml"
 		"${language_data_dir}/gellium/icons/flags.png"
 		"${language_data_dir}/gellium/icons/systems"
+		"${language_data_dir}/icons/hicolor/128x128/apps/gellium-file-manager.png"
+		"${language_data_dir}/applications/gellium-file-manager.desktop"
 		"${portal_descriptor_dir}/gellium.portal"
 		"${PORTAL_CONFIG_DIR}/gellium-portals.conf"
 		"${DBUS_SERVICE_DIR}/org.freedesktop.impl.portal.desktop.gellium.service"

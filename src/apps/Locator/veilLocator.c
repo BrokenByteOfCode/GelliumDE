@@ -560,6 +560,11 @@ static int hitTestApp(double mx, double my)
 	return (idx >= 0 && idx < gLoc.filteredCount) ? idx : -1;
 }
 
+Window veilLocatorWindow(void)
+{
+	return gLoc.win;
+}
+
 bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 {
 	double nowSec = veilAnimNowSec();
@@ -573,7 +578,7 @@ bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 		}
 		return true;
 	}
-	if (!gLoc.open || ev->xany.window != gLoc.win)
+	if (!gLoc.open || !veilX11EventMatchesWindow(ev, gLoc.win))
 	{
 		return false;
 	}

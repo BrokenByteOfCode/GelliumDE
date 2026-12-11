@@ -25,6 +25,14 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 		canOpenerNavigateToDir(state, app, app->model.currentDir);
 		return;
 	}
+	if (ctrl && (sym == XK_d || sym == XK_D))
+	{
+		if (canOpenerModelToggleFavourite(&app->model, app->model.currentDir))
+		{
+			canOpenerRender(state, app);
+		}
+		return;
+	}
 
 	if (sym == XK_Tab)
 	{
