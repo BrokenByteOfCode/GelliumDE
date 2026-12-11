@@ -6,9 +6,6 @@
 
 A native EWMH/ICCCM window manager and built-in compositor paired with a glassmorphic desktop shell, a custom 2D SDF renderer, the Corban UI toolkit, standalone system apps, and an adaptive mobile shell.
 
-[![Language: C11](https://img.shields.io/badge/Language-C11-3b82f6?style=for-the-badge)](#architecture)
-[![Display: X11](https://img.shields.io/badge/Display-X11%20%2F%20XRandR-6366f1?style=for-the-badge)](#architecture)
-[![Render: Vulkan%20%7C%20GLX%20%7C%20SHM](https://img.shields.io/badge/Render-Vulkan%20%7C%20GLX%20%7C%20MIT--SHM-8b5cf6?style=for-the-badge)](#rendering--compositor)
 [![License: BSD--3--Clause](https://img.shields.io/badge/License-BSD--3--Clause-10b981?style=for-the-badge)](LICENSE)
 
 [Overview](#screenshots) • [Architecture](#architecture) • [Applications](#standalone-applications--portal) • [Build & Install](#build--install) • [Controls & Shortcuts](#keybindings--cli) • [Tests](#tests) • [Localization](#localization-corban-i18n)
