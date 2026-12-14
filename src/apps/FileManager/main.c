@@ -145,10 +145,9 @@ int main(int argc, char **argv)
 	off_t placesSize = 0;
 	veilPlacesHasChanged(&placesMtime, &placesSize);
 
-	const char *home = getenv("HOME");
-	if (home != NULL && home[0] != '\0')
+	veilConfigGetPath(confPath, (int)sizeof(confPath));
+	if (confPath[0] != '\0')
 	{
-		snprintf(confPath, sizeof(confPath), "%s/.config/gellium/settings.conf", home);
 		struct stat st;
 		if (stat(confPath, &st) == 0)
 		{
@@ -173,7 +172,7 @@ int main(int argc, char **argv)
 			}
 			if (changed)
 			{
-				fmRender(&state, &app);
+				fmRequestRedraw(&app);
 			}
 		}
 
@@ -183,9 +182,11 @@ int main(int argc, char **argv)
 		lastTick = now;
 
 		bool animating = fmWindowUpdate(&state, &app, dt);
-		if (animating)
+		bool infoUpdated = fmInfoModalPoll(&app);
+		if (animating || infoUpdated || app.needsRedraw)
 		{
 			fmRender(&state, &app);
+			app.needsRedraw = false;
 		}
 
 		if (XPending(state.display) == 0 && app.running && !gSignalStop)
@@ -194,7 +195,8 @@ int main(int argc, char **argv)
 			pfd.fd = x11Fd;
 			pfd.events = POLLIN;
 			pfd.revents = 0;
-			poll(&pfd, 1, animating ? 8 : 40);
+			int timeoutMs = animating ? 8 : (app.infoModal.scanning ? 40 : 100);
+			poll(&pfd, 1, timeoutMs);
 		}
 	}
 

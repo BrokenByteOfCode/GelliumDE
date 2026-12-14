@@ -1,43 +1,9 @@
 #include "fileManagerInternal.h"
+#include "ui/x11/veilUiRibbonX11.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-
-static void drawStarGlyph(VeilCanvas *c, double cx, double cy, double r, bool filled, VeilColor col)
-{
-	if (filled)
-	{
-		veilCanvasFillCircle(c, cx, cy, r * 0.48, col);
-		for (int i = 0; i < 5; i++)
-		{
-			double a = -1.5707963268 + (double)i * 1.2566370614;
-			double px = cx + cos(a) * r * 0.72;
-			double py = cy + sin(a) * r * 0.72;
-			veilCanvasFillCircle(c, px, py, r * 0.28, col);
-		}
-		return;
-	}
-	veilCanvasStrokeCircle(c, cx, cy, r * 0.62, 1.5, col);
-	veilCanvasFillCircle(c, cx, cy, r * 0.22, col);
-}
-
-static void drawToolButton(
-	VeilCanvas *c,
-	const VeilTokens *t,
-	VeilRect rect,
-	const char *labelKey,
-	VeilIconKind icon,
-	bool hasIcon,
-	bool hovered,
-	bool disabled,
-	bool danger
-)
-{
-	VeilButtonVariant var = danger ? VEIL_BTN_DANGER : VEIL_BTN_SECONDARY;
-	veilUiDrawButton(c, t, rect, labelKey, var, hasIcon && rect.w >= 112.0, icon, hovered && !disabled, disabled);
-}
 
 static void renderPathGhostHint(VeilCanvas *c, const VeilTokens *t, const FmApp *app, VeilRect pathRect)
 {
@@ -84,16 +50,17 @@ static void renderSidebar(VeilCanvas *c, const VeilTokens *t, const FmApp *app, 
 {
 	VeilUiPlacesRailView view;
 	view.mobile = lay->mobile;
+	view.topY = lay->ribbonH;
 	view.sidebarW = lay->sidebarW;
 	view.footerH = lay->footerH;
 	view.slide = app->mobilePlacesSlide.value;
 	view.navBtn = lay->navBtn;
 	view.hiddenRect = lay->hiddenRect;
 	view.navHovered = (app->hoverControl == FM_HOVER_NAV);
-	view.hiddenHovered = (app->hoverControl == FM_HOVER_HIDDEN);
-	view.showHidden = app->model.showHidden;
-	view.hiddenSwitchVal = app->hiddenSwitchAnim.value;
-	view.hiddenSwitchVel = app->hiddenSwitchAnim.velocity;
+	view.hiddenHovered = false;
+	view.showHidden = false;
+	view.hiddenSwitchVal = 0.0;
+	view.hiddenSwitchVel = 0.0;
 	view.places = &app->model.places;
 	view.currentDir = app->model.currentDir;
 	view.hoveredPlace = app->hoveredPlace;
@@ -106,24 +73,17 @@ static void renderHeaderAndToolbar(VeilCanvas *c, const VeilTokens *t, const FmA
 {
 	if (lay->mobile)
 	{
-		veilCanvasFillRect(c, 0.0, 0.0, w, 46.0, 0.0, t->cardSurface);
-		veilCanvasFillRect(c, 0.0, 46.0, w, 1.0, 0.0, t->border);
+		veilCanvasFillRect(c, 0.0, lay->ribbonH, w, 46.0, 0.0, t->cardSurface);
+		veilCanvasFillRect(c, 0.0, lay->ribbonH + 46.0, w, 1.0, 0.0, t->border);
 		if (app->hoverControl == FM_HOVER_NAV)
 		{
 			veilCanvasFillRect(c, lay->navBtn.x, lay->navBtn.y, lay->navBtn.w, lay->navBtn.h, t->radiusSmall, t->hoverSurface);
 		}
 		veilDrawIcon(c, VEIL_ICON_MENU, lay->navBtn.x + lay->navBtn.w * 0.5, lay->navBtn.y + lay->navBtn.h * 0.5, 16.0, t->textPrimary);
-		veilDrawTextEllipsized(c, t->fontFamily, 15.0, true, t->textPrimary, 50.0, 29.0, w - 64.0, "File Manager");
+		veilDrawTextEllipsized(c, t->fontFamily, 15.0, true, t->textPrimary, 50.0, lay->ribbonH + 29.0, w - 64.0, "File Manager");
 	}
 
-	bool canBack = fmModelCanGoBack(&app->model);
-	bool canFwd = fmModelCanGoForward(&app->model);
-	bool canUp = strcmp(app->model.currentDir, "/") != 0;
 	bool isFav = fmModelIsFavourite(&app->model, app->model.currentDir);
-
-	veilUiDrawIconButton(c, t, lay->backBtn, VEIL_ICON_ARROW_LEFT, 12.0, app->hoverControl == FM_HOVER_BACK && canBack, canBack, false);
-	veilUiDrawIconButton(c, t, lay->fwdBtn, VEIL_ICON_ARROW_RIGHT, 12.0, app->hoverControl == FM_HOVER_FWD && canFwd, canFwd, false);
-	veilUiDrawIconButton(c, t, lay->upBtn, VEIL_ICON_CHEVRON_UP, 11.0, app->hoverControl == FM_HOVER_UP && canUp, canUp, false);
 
 	veilInputRender(c, t, &app->pathInput, lay->pathRect);
 	renderPathGhostHint(c, t, app, lay->pathRect);
@@ -131,35 +91,9 @@ static void renderHeaderAndToolbar(VeilCanvas *c, const VeilTokens *t, const FmA
 	VeilColor favBg = isFav ? t->accent : (app->hoverControl == FM_HOVER_FAV ? t->hoverSurface : t->controlSurface);
 	VeilColor favFg = isFav ? t->accentText : t->textPrimary;
 	veilCanvasFillStrokeRect(c, lay->favBtn.x, lay->favBtn.y, lay->favBtn.w, lay->favBtn.h, t->radiusSmall, favBg, 1.0, isFav ? t->accent : t->border);
-	drawStarGlyph(c, lay->favBtn.x + lay->favBtn.w * 0.5, lay->favBtn.y + lay->favBtn.h * 0.5, 9.0, isFav, favFg);
+	veilDrawIcon(c, isFav ? VEIL_ICON_STAR_FILLED : VEIL_ICON_STAR, lay->favBtn.x + lay->favBtn.w * 0.5, lay->favBtn.y + lay->favBtn.h * 0.5, 16.0, favFg);
 
 	veilUiDrawIconButton(c, t, lay->filterBtn, VEIL_ICON_SEARCH, 13.0, app->hoverControl == FM_HOVER_FILTER_BTN, app->filterVisible, false);
-
-	int selCount = fmModelSelectedCount(&app->model);
-	bool hasClip = app->model.clipboardOp != FM_CLIP_NONE && app->model.clipboardCount > 0;
-
-	drawToolButton(c, t, lay->newFolderBtn, "New Folder", VEIL_ICON_PLUS, true, app->hoverControl == FM_HOVER_NEW_FOLDER, false, false);
-	drawToolButton(c, t, lay->renameBtn, "Rename", VEIL_ICON_EDIT, true, app->hoverControl == FM_HOVER_RENAME, selCount != 1, false);
-	drawToolButton(c, t, lay->copyBtn, "Copy", VEIL_ICON_COPY, true, app->hoverControl == FM_HOVER_COPY, selCount == 0, false);
-	drawToolButton(c, t, lay->cutBtn, "Cut", VEIL_ICON_CUT, true, app->hoverControl == FM_HOVER_CUT, selCount == 0, false);
-	drawToolButton(c, t, lay->pasteBtn, "Paste", VEIL_ICON_PASTE, true, app->hoverControl == FM_HOVER_PASTE, !hasClip, false);
-	drawToolButton(c, t, lay->deleteBtn, "Delete", VEIL_ICON_TRASH, true, app->hoverControl == FM_HOVER_DELETE, selCount == 0, true);
-
-	const char *viewLabels[2] = { corbanI18nGetCurrent("List"), corbanI18nGetCurrent("Grid") };
-	veilDrawSegmentedControl(
-		c,
-		t,
-		lay->viewToggleRect.x,
-		lay->viewToggleRect.y,
-		lay->viewToggleRect.w,
-		lay->viewToggleRect.h,
-		viewLabels,
-		2,
-		app->viewModeAnim.value,
-		app->viewModeAnim.velocity,
-		false,
-		true
-	);
 
 	if (lay->filterBarRect.h > 1.0)
 	{
@@ -280,14 +214,14 @@ static void renderFooter(VeilCanvas *c, const VeilTokens *t, const FmApp *app, c
 
 static void renderTooltip(VeilCanvas *c, const VeilTokens *t, const FmApp *app, double w, double h)
 {
-	const char *key = NULL;
-	if (app->hoveredPlaceRemove >= 0) { key = "Remove from Places"; }
-	else if (app->hoverControl == FM_HOVER_BACK) { key = "Back"; }
-	else if (app->hoverControl == FM_HOVER_FWD) { key = "Forward"; }
-	else if (app->hoverControl == FM_HOVER_UP) { key = "Up"; }
-	else if (app->hoverControl == FM_HOVER_FAV) { key = "Toggle Favourite"; }
-	else if (app->hoverControl == FM_HOVER_FILTER_BTN) { key = "Filter"; }
-	else if (app->hoverControl == FM_HOVER_NAV) { key = "Places"; }
+	const char *key = veilUiRibbonHoveredTooltip(&app->ribbon);
+	if (key == NULL)
+	{
+		if (app->hoveredPlaceRemove >= 0) { key = "Remove from Places"; }
+		else if (app->hoverControl == FM_HOVER_FAV) { key = "Toggle Favourite"; }
+		else if (app->hoverControl == FM_HOVER_FILTER_BTN) { key = "Filter"; }
+		else if (app->hoverControl == FM_HOVER_NAV) { key = "Places"; }
+	}
 
 	if (key == NULL)
 	{
@@ -317,6 +251,8 @@ void fmRender(VeilState *state, FmApp *app)
 	{
 		return;
 	}
+
+	fmRibbonSync(state, app);
 
 	const VeilTokens *t = &state->tokens;
 	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
@@ -351,10 +287,14 @@ void fmRender(VeilState *state, FmApp *app)
 
 	renderSidebar(c, t, app, &lay, w, h);
 	renderFooter(c, t, app, &lay, w, h);
-	if (!app->contextMenu.open)
+	fmRibbonSync(state, app);
+	veilUiRibbonX11Sync(state->display, state->root, app->win, &app->ribbon);
+	veilUiRibbonRender(c, t, &app->ribbon, w);
+	if (!app->contextMenu.open && !app->infoModal.open)
 	{
 		renderTooltip(c, t, app, w, h);
 	}
+	fmRenderInfoModal(c, t, app, w, h);
 	veilUiMenuRender(c, t, &app->contextMenu);
 
 	veilRenderTargetEnd(app->target, c);

@@ -10,6 +10,11 @@ static bool pointIn(VeilRect r, double mx, double my)
 
 void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 {
+	if (app->infoModal.open)
+	{
+		fmInfoModalUpdateHover(state, app, mx, my);
+		return;
+	}
 	FmLayout lay = fmComputeLayout(app);
 	app->hoverControl = FM_HOVER_NONE;
 	app->hoverX = mx;
@@ -18,6 +23,9 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 	app->hoveredPlaceRemove = -1;
 	app->hoveredRow = -1;
 	app->hoveredAcRow = -1;
+	app->hoveredInspectorAction = -1;
+	app->ribbon.hoveredKind = VEIL_RIBBON_HIT_NONE;
+	app->ribbon.hoveredIndex = -1;
 
 	if (app->contextMenu.open)
 	{
@@ -31,16 +39,24 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 		return;
 	}
 
-	int selCount = fmModelSelectedCount(&app->model);
-	bool hasClip = app->model.clipboardOp != FM_CLIP_NONE && app->model.clipboardCount > 0;
-	bool canBack = fmModelCanGoBack(&app->model);
-	bool canFwd = fmModelCanGoForward(&app->model);
-	bool canUp = strcmp(app->model.currentDir, "/") != 0;
+	if (my < lay.ribbonH)
+	{
+		veilUiRibbonUpdateHover(&app->ribbon, (double)app->winW, mx, my);
+		bool hand = (app->ribbon.hoveredKind != VEIL_RIBBON_HIT_NONE && app->ribbon.hoveredKind != VEIL_RIBBON_HIT_DRAG);
+		VeilCursorKind next = hand ? VEIL_CURSOR_HAND : VEIL_CURSOR_DEFAULT;
+		if (next != app->lastCursor)
+		{
+			app->lastCursor = next;
+			veilX11SetWindowCursor(state, app->win, next);
+		}
+		return;
+	}
 
 	int placeIdx = -1;
-	VeilUiPlacesHitKind railHit = veilUiPlacesRailHitTest(
+	VeilUiPlacesHitKind railHit = veilUiPlacesRailHitTestOffset(
 		lay.sidebarW,
 		lay.footerH,
+		lay.ribbonH,
 		lay.mobile,
 		app->mobileShowPlaces,
 		lay.navBtn,
@@ -54,10 +70,6 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 	if (railHit == VEIL_PLACES_HIT_NAV)
 	{
 		app->hoverControl = FM_HOVER_NAV;
-	}
-	else if (railHit == VEIL_PLACES_HIT_HIDDEN)
-	{
-		app->hoverControl = FM_HOVER_HIDDEN;
 	}
 	else if (railHit == VEIL_PLACES_HIT_REMOVE)
 	{
@@ -80,27 +92,19 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 	{
 		app->hoverControl = FM_HOVER_NAV;
 	}
-	else if (canBack && pointIn(lay.backBtn, mx, my)) { app->hoverControl = FM_HOVER_BACK; }
-	else if (canFwd && pointIn(lay.fwdBtn, mx, my)) { app->hoverControl = FM_HOVER_FWD; }
-	else if (canUp && pointIn(lay.upBtn, mx, my)) { app->hoverControl = FM_HOVER_UP; }
 	else if (pointIn(lay.favBtn, mx, my)) { app->hoverControl = FM_HOVER_FAV; }
 	else if (pointIn(lay.filterBtn, mx, my)) { app->hoverControl = FM_HOVER_FILTER_BTN; }
-	else if (pointIn(lay.newFolderBtn, mx, my)) { app->hoverControl = FM_HOVER_NEW_FOLDER; }
-	else if (selCount == 1 && pointIn(lay.renameBtn, mx, my)) { app->hoverControl = FM_HOVER_RENAME; }
-	else if (selCount > 0 && pointIn(lay.copyBtn, mx, my)) { app->hoverControl = FM_HOVER_COPY; }
-	else if (selCount > 0 && pointIn(lay.cutBtn, mx, my)) { app->hoverControl = FM_HOVER_CUT; }
-	else if (hasClip && pointIn(lay.pasteBtn, mx, my)) { app->hoverControl = FM_HOVER_PASTE; }
-	else if (selCount > 0 && pointIn(lay.deleteBtn, mx, my)) { app->hoverControl = FM_HOVER_DELETE; }
-	else if (pointIn(lay.viewToggleRect, mx, my))
-	{
-		int seg = veilUiSegmentedIndexFromX(lay.viewToggleRect.x, lay.viewToggleRect.w, 2, mx);
-		app->hoverControl = (seg == 1) ? FM_HOVER_VIEW_GRID : FM_HOVER_VIEW_LIST;
-	}
 	else if (app->promptKind != FM_PROMPT_NONE && pointIn(lay.promptOkBtn, mx, my)) { app->hoverControl = FM_HOVER_PROMPT_OK; }
 	else if (app->promptKind != FM_PROMPT_NONE && pointIn(lay.promptCancelBtn, mx, my)) { app->hoverControl = FM_HOVER_PROMPT_CANCEL; }
 	else if (pointIn(lay.sortNameRect, mx, my)) { app->hoverControl = FM_HOVER_SORT_NAME; }
 	else if (lay.showSizeCol && pointIn(lay.sortSizeRect, mx, my)) { app->hoverControl = FM_HOVER_SORT_SIZE; }
 	else if (lay.showDateCol && pointIn(lay.sortDateRect, mx, my)) { app->hoverControl = FM_HOVER_SORT_DATE; }
+	else if (lay.previewRect.w > 12.0 && pointIn(lay.previewRect, mx, my))
+	{
+		VeilUiInspectorAction actions[8];
+		int actionCount = fmBuildInspectorActions(app, actions, 8);
+		app->hoveredInspectorAction = veilUiHitTestInspectorActions(lay.previewRect, actions, actionCount, mx, my);
+	}
 	else
 	{
 		app->hoveredRow = fmHitTestEntry(app, &lay, mx, my);
@@ -123,7 +127,7 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 	{
 		next = (veilInputCursorKindAt(&app->promptInput, lay.promptInputRect, mx, my) == 1) ? VEIL_CURSOR_HAND : VEIL_CURSOR_TEXT;
 	}
-	else if (app->hoverControl != FM_HOVER_NONE || app->hoveredPlace >= 0 || app->hoveredRow >= 0 || app->hoveredAcRow >= 0)
+	else if (app->hoverControl != FM_HOVER_NONE || app->hoveredPlace >= 0 || app->hoveredRow >= 0 || app->hoveredAcRow >= 0 || app->hoveredInspectorAction >= 0)
 	{
 		next = VEIL_CURSOR_HAND;
 	}
@@ -137,6 +141,11 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 
 void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, double mx, double my, double nowSec)
 {
+	if (app->infoModal.open)
+	{
+		fmInfoModalHandleClick(state, app, mx, my, bev->time);
+		return;
+	}
 	if (app->contextMenu.open)
 	{
 		int actionId = -1;
@@ -147,11 +156,54 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			return;
 		}
 		fmUpdateHoverAndCursor(state, app, mx, my);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
 	FmLayout lay = fmComputeLayout(app);
+
+	if (my < lay.ribbonH)
+	{
+		int rIdx = -1;
+		int rAct = -1;
+		VeilUiRibbonHitKind rHit = veilUiRibbonHitTest(&app->ribbon, (double)app->winW, mx, my, &rIdx, &rAct);
+		if (rHit == VEIL_RIBBON_HIT_COLLAPSE)
+		{
+			veilUiRibbonSetCollapsed(&app->ribbon, !app->ribbon.collapsed, state->config.reducedMotion);
+			fmRequestRedraw(app);
+			return;
+		}
+		if (rHit == VEIL_RIBBON_HIT_TAB && rIdx >= 0)
+		{
+			if (app->ribbon.activeTab == rIdx && !app->ribbon.collapsed)
+			{
+				veilUiRibbonSetCollapsed(&app->ribbon, true, state->config.reducedMotion);
+			}
+			else
+			{
+				veilUiRibbonSetActiveTab(&app->ribbon, rIdx, state->config.reducedMotion);
+			}
+			fmRequestRedraw(app);
+			return;
+		}
+		if ((rHit == VEIL_RIBBON_HIT_QUICK || rHit == VEIL_RIBBON_HIT_ITEM) && rAct > 0)
+		{
+			fmRibbonExecuteAction(state, app, rAct, bev->time);
+			return;
+		}
+		return;
+	}
+
+	if (app->hoveredInspectorAction >= 0)
+	{
+		VeilUiInspectorAction actions[8];
+		int actionCount = fmBuildInspectorActions(app, actions, 8);
+		if (app->hoveredInspectorAction < actionCount && actions[app->hoveredInspectorAction].enabled)
+		{
+			fmExecuteInspectorAction(state, app, actions[app->hoveredInspectorAction].id, bev->time);
+		}
+		return;
+	}
 
 	if (app->autocomplete.open && app->autocomplete.count > 0 && pointIn(lay.autocompleteRect, mx, my))
 	{
@@ -172,7 +224,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 					veilInputSetText(&app->pathInput, completed);
 					fmAutocompleteClose(&app->autocomplete);
 				}
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 		}
 		return;
@@ -185,7 +237,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 		bool cleared = false;
 		veilInputMouseDown(&app->pathInput, lay.pathRect, mx, my, (bev->state & ShiftMask) != 0, nowSec, state->config.reducedMotion, &cleared);
 		fmAutocompleteUpdate(&app->autocomplete, app->pathInput.text, app->model.showHidden);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
@@ -200,7 +252,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			app->model.filterQuery[0] = '\0';
 			fmModelApplyFilterAndSort(&app->model);
 		}
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
@@ -210,7 +262,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 		fmSyncInputs(state, app);
 		bool cleared = false;
 		veilInputMouseDown(&app->promptInput, lay.promptInputRect, mx, my, (bev->state & ShiftMask) != 0, nowSec, state->config.reducedMotion, &cleared);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
@@ -226,7 +278,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 		{
 			fmSetStatus(app, corbanI18nGetCurrent("Could not update Places."), true);
 		}
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
@@ -243,37 +295,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 	{
 		case FM_HOVER_NAV:
 			app->mobileShowPlaces = !app->mobileShowPlaces;
-			fmRender(state, app);
-			return;
-		case FM_HOVER_BACK:
-			if (fmModelGoBack(&app->model))
-			{
-				veilInputSetText(&app->pathInput, app->model.currentDir);
-				app->scroll.position = 0.0;
-				app->scroll.target = 0.0;
-				fmUpdatePreview(app);
-				fmRender(state, app);
-			}
-			return;
-		case FM_HOVER_FWD:
-			if (fmModelGoForward(&app->model))
-			{
-				veilInputSetText(&app->pathInput, app->model.currentDir);
-				app->scroll.position = 0.0;
-				app->scroll.target = 0.0;
-				fmUpdatePreview(app);
-				fmRender(state, app);
-			}
-			return;
-		case FM_HOVER_UP:
-			if (fmModelGoParent(&app->model))
-			{
-				veilInputSetText(&app->pathInput, app->model.currentDir);
-				app->scroll.position = 0.0;
-				app->scroll.target = 0.0;
-				fmUpdatePreview(app);
-				fmRender(state, app);
-			}
+			fmRequestRedraw(app);
 			return;
 		case FM_HOVER_FAV:
 		{
@@ -281,7 +303,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			if (fmModelToggleFavourite(&app->model, app->model.currentDir, &added))
 			{
 				fmSetStatus(app, corbanI18nGetCurrent(added ? "Added to Places." : "Removed from Places."), false);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			return;
 		}
@@ -299,49 +321,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 				app->focus = FM_FOCUS_LIST;
 			}
 			fmSyncInputs(state, app);
-			fmRender(state, app);
-			return;
-		case FM_HOVER_NEW_FOLDER:
-			fmStartPrompt(state, app, FM_PROMPT_MKDIR);
-			return;
-		case FM_HOVER_RENAME:
-			fmStartPrompt(state, app, FM_PROMPT_RENAME);
-			return;
-		case FM_HOVER_COPY:
-			fmClipboardSetFromSelection(&app->model, FM_CLIP_COPY);
-			fmSetStatus(app, corbanI18nGetCurrent("Copied to clipboard."), false);
-			fmRender(state, app);
-			return;
-		case FM_HOVER_CUT:
-			fmClipboardSetFromSelection(&app->model, FM_CLIP_CUT);
-			fmSetStatus(app, corbanI18nGetCurrent("Cut to clipboard."), false);
-			fmRender(state, app);
-			return;
-		case FM_HOVER_PASTE:
-		{
-			int failed = 0;
-			int pasted = fmClipboardPaste(&app->model, &failed);
-			if (failed > 0)
-			{
-				fmSetStatus(app, corbanI18nGetCurrent("Some items could not be pasted."), true);
-			}
-			else if (pasted > 0)
-			{
-				fmSetStatus(app, corbanI18nGetCurrent("Pasted items."), false);
-			}
-			fmRender(state, app);
-			return;
-		}
-		case FM_HOVER_DELETE:
-			fmStartPrompt(state, app, FM_PROMPT_DELETE);
-			return;
-		case FM_HOVER_VIEW_LIST:
-			app->model.viewMode = FM_VIEW_LIST;
-			fmRender(state, app);
-			return;
-		case FM_HOVER_VIEW_GRID:
-			app->model.viewMode = FM_VIEW_GRID;
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			return;
 		case FM_HOVER_SORT_NAME:
 		case FM_HOVER_SORT_SIZE:
@@ -358,15 +338,9 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 				app->model.sortAscending = true;
 			}
 			fmModelApplyFilterAndSort(&app->model);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			return;
 		}
-		case FM_HOVER_HIDDEN:
-			app->model.showHidden = !app->model.showHidden;
-			fmModelApplyFilterAndSort(&app->model);
-			fmUpdatePreview(app);
-			fmRender(state, app);
-			return;
 		case FM_HOVER_PROMPT_OK:
 			fmConfirmPrompt(state, app);
 			return;
@@ -400,5 +374,5 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 		fmModelClearSelection(&app->model);
 		fmUpdatePreview(app);
 	}
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }

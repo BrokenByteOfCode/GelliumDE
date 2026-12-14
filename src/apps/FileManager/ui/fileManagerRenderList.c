@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay)
 {
@@ -142,31 +143,76 @@ void fmRenderInspector(VeilCanvas *c, const VeilTokens *t, const FmApp *app, con
 	{
 		return;
 	}
+	int selCount = fmModelSelectedCount(&app->model);
 	const FmEntry *focused = fmModelFocusedEntry(&app->model);
-	if (focused == NULL)
+
+	if (selCount == 1 && focused != NULL)
 	{
-		return;
+		char sizeBuf[32];
+		char dateBuf[32];
+		char permBuf[16];
+		veilUiFormatFileSize(focused->sizeBytes, focused->isDir, sizeBuf, sizeof(sizeBuf));
+		fmFormatDate(focused->mtime, dateBuf, sizeof(dateBuf));
+		fmFormatPermissions(focused->mode, focused->isDir, focused->isSymlink, permBuf, sizeof(permBuf));
+		VeilUiFileKind kind = veilUiDetectFileKind(focused->name, focused->isDir, focused->mode);
+		veilUiDrawPreviewPane(
+			c,
+			t,
+			lay->previewRect,
+			app->previewImg,
+			focused->name,
+			sizeBuf,
+			dateBuf,
+			permBuf,
+			kind,
+			focused->isSymlink,
+			1.0
+		);
 	}
-	char sizeBuf[32];
-	char dateBuf[32];
-	char permBuf[16];
-	veilUiFormatFileSize(focused->sizeBytes, focused->isDir, sizeBuf, sizeof(sizeBuf));
-	fmFormatDate(focused->mtime, dateBuf, sizeof(dateBuf));
-	fmFormatPermissions(focused->mode, focused->isDir, focused->isSymlink, permBuf, sizeof(permBuf));
-	VeilUiFileKind kind = veilUiDetectFileKind(focused->name, focused->isDir, focused->mode);
-	veilUiDrawPreviewPane(
-		c,
-		t,
-		lay->previewRect,
-		app->previewImg,
-		focused->name,
-		sizeBuf,
-		dateBuf,
-		permBuf,
-		kind,
-		focused->isSymlink,
-		veilClamp(app->previewSlide.value, 0.0, 1.0)
-	);
+	else if (selCount > 1)
+	{
+		char titleBuf[64];
+		char bytesBuf[32];
+		snprintf(titleBuf, sizeof(titleBuf), corbanI18nGetCurrent("%d items"), selCount);
+		veilUiFormatFileSize(fmModelSelectedBytes(&app->model), false, bytesBuf, sizeof(bytesBuf));
+		veilUiDrawPreviewPane(
+			c,
+			t,
+			lay->previewRect,
+			NULL,
+			corbanI18nGetCurrent("Multiple items"),
+			titleBuf,
+			bytesBuf,
+			NULL,
+			VEIL_FILE_KIND_DIR,
+			false,
+			1.0
+		);
+	}
+	else
+	{
+		const char *slash = strrchr(app->model.currentDir, '/');
+		const char *folderName = (slash != NULL && slash[1] != '\0') ? slash + 1 : app->model.currentDir;
+		char countBuf[64];
+		snprintf(countBuf, sizeof(countBuf), corbanI18nGetCurrent("%d items"), app->model.visibleCount);
+		veilUiDrawPreviewPane(
+			c,
+			t,
+			lay->previewRect,
+			NULL,
+			folderName,
+			corbanI18nGetCurrent("Current Folder"),
+			countBuf,
+			app->model.currentDir,
+			VEIL_FILE_KIND_DIR,
+			false,
+			1.0
+		);
+	}
+
+	VeilUiInspectorAction actions[8];
+	int actionCount = fmBuildInspectorActions(app, actions, 8);
+	veilUiDrawInspectorActions(c, t, lay->previewRect, actions, actionCount, app->hoveredInspectorAction);
 }
 
 void fmRenderAutocomplete(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay)

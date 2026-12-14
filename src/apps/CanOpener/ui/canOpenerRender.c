@@ -201,6 +201,7 @@ static void renderSidebar(VeilCanvas *c, const VeilTokens *t, const CanOpenerApp
 {
 	VeilUiPlacesRailView view;
 	view.mobile = lay->mobile;
+	view.topY = 0.0;
 	view.sidebarW = lay->sidebarW;
 	view.footerH = lay->footerH;
 	view.slide = app->mobilePlacesSlide.value;

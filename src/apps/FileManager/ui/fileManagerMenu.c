@@ -2,6 +2,7 @@
 
 #include "fileManagerInternal.h"
 #include "ui/x11/veilUiInputX11.h"
+#include "utils/veilExec.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -24,74 +25,38 @@ typedef enum
 	FM_CTX_PASTE,
 	FM_CTX_TOGGLE_HIDDEN,
 	FM_CTX_REFRESH,
-	FM_CTX_OPEN_TERMINAL
+	FM_CTX_OPEN_TERMINAL,
+	FM_CTX_INFO_ITEM,
+	FM_CTX_INFO_DIR
 } FmContextAction;
 
-static bool resolveExecutableInPath(const char *cmd, char *outPath, size_t outSize)
+static bool findTerminalExecutable(const VeilState *state, char *outPath, size_t outSize)
 {
-	if (cmd == NULL || cmd[0] == '\0' || outPath == NULL || outSize == 0)
+	if (state != NULL && state->config.terminalCommand[0] != '\0' &&
+		veilExecFindInPath(state->config.terminalCommand, outPath, (int)outSize))
 	{
-		return false;
+		return true;
 	}
-	if (strchr(cmd, '/') != NULL)
-	{
-		if (access(cmd, X_OK) == 0)
-		{
-			snprintf(outPath, outSize, "%s", cmd);
-			return true;
-		}
-		return false;
-	}
-	const char *pathEnv = getenv("PATH");
-	if (pathEnv == NULL || pathEnv[0] == '\0')
-	{
-		return false;
-	}
-	const char *seg = pathEnv;
-	while (*seg != '\0')
-	{
-		const char *colon = strchr(seg, ':');
-		size_t segLen = colon != NULL ? (size_t)(colon - seg) : strlen(seg);
-		if (segLen > 0 && segLen + 1 + strlen(cmd) + 1 <= outSize)
-		{
-			memcpy(outPath, seg, segLen);
-			outPath[segLen] = '/';
-			snprintf(outPath + segLen + 1, outSize - segLen - 1, "%s", cmd);
-			if (access(outPath, X_OK) == 0)
-			{
-				return true;
-			}
-		}
-		if (colon == NULL)
-		{
-			break;
-		}
-		seg = colon + 1;
-	}
-	return false;
-}
-
-static bool findTerminalExecutable(char *outPath, size_t outSize)
-{
 	const char *envTerm = getenv("TERMINAL");
-	if (resolveExecutableInPath(envTerm, outPath, outSize))
+	if (veilExecFindInPath(envTerm, outPath, (int)outSize))
 	{
 		return true;
 	}
 	static const char *const candidates[] = {
 		"alacritty",
 		"kitty",
-		"foot",
 		"wezterm",
 		"ghostty",
-		"gnome-terminal",
-		"konsole",
+		"st",
+		"urxvt",
 		"xfce4-terminal",
+		"konsole",
+		"gnome-terminal",
 		"xterm"
 	};
 	for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++)
 	{
-		if (resolveExecutableInPath(candidates[i], outPath, outSize))
+		if (veilExecFindInPath(candidates[i], outPath, (int)outSize))
 		{
 			return true;
 		}
@@ -112,7 +77,7 @@ static void closeInheritedFds(void)
 	}
 }
 
-bool fmOpenTerminalInDir(const char *dirPath)
+bool fmOpenTerminalInDir(const VeilState *state, const char *dirPath)
 {
 	if (dirPath == NULL || dirPath[0] == '\0')
 	{
@@ -124,7 +89,7 @@ bool fmOpenTerminalInDir(const char *dirPath)
 		return false;
 	}
 	char termPath[FM_PATH_MAX];
-	if (!findTerminalExecutable(termPath, sizeof(termPath)))
+	if (!findTerminalExecutable(state, termPath, sizeof(termPath)))
 	{
 		return false;
 	}
@@ -238,6 +203,7 @@ void fmOpenContextMenuAt(VeilState *state, FmApp *app, double mx, double my, boo
 			veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_PASTE_INTO, "Paste into Folder", NULL, VEIL_ICON_PASTE, true, hasClip, false, VEIL_MENU_STYLE_DEFAULT);
 		}
 		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_COPY_PATH, "Copy Path", NULL, VEIL_ICON_COPY, true, selCount == 1, false, VEIL_MENU_STYLE_DEFAULT);
+		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_INFO_ITEM, "Information", "Alt+Enter", VEIL_ICON_INFO, true, true, false, VEIL_MENU_STYLE_DEFAULT);
 		veilUiMenuAddSeparator(&app->contextMenu);
 		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_DELETE, "Delete", "Del", VEIL_ICON_TRASH, true, selCount > 0, false, VEIL_MENU_STYLE_DANGER);
 	}
@@ -255,10 +221,11 @@ void fmOpenContextMenuAt(VeilState *state, FmApp *app, double mx, double my, boo
 		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_REFRESH, "Refresh", "F5", VEIL_ICON_REFRESH, true, true, false, VEIL_MENU_STYLE_DEFAULT);
 		veilUiMenuAddSeparator(&app->contextMenu);
 		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_OPEN_TERMINAL, "Open Terminal Here", NULL, VEIL_ICON_TERMINAL, true, true, false, VEIL_MENU_STYLE_DEFAULT);
+		veilUiMenuAddItemWithIcon(&app->contextMenu, FM_CTX_INFO_DIR, "Information", "Alt+Enter", VEIL_ICON_INFO, true, true, false, VEIL_MENU_STYLE_DEFAULT);
 	}
 
 	veilUiMenuOpen(&app->contextMenu, NULL, &state->tokens, anchorX, anchorY, (double)app->winW, (double)app->winH, state->config.reducedMotion);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time evTime)
@@ -277,12 +244,12 @@ void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time
 		case FM_CTX_COPY:
 			fmClipboardSetFromSelection(&app->model, FM_CLIP_COPY);
 			fmSetStatus(app, corbanI18nGetCurrent("Copied to clipboard."), false);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		case FM_CTX_CUT:
 			fmClipboardSetFromSelection(&app->model, FM_CLIP_CUT);
 			fmSetStatus(app, corbanI18nGetCurrent("Cut to clipboard."), false);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		case FM_CTX_PASTE_INTO:
 		{
@@ -296,13 +263,13 @@ void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time
 			{
 				fmSetStatus(app, corbanI18nGetCurrent("Pasted items."), false);
 			}
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		}
 		case FM_CTX_COPY_PATH:
 			veilInputX11SetClipboard(state->display, app->win, app->contextTargetPath, evTime);
 			fmSetStatus(app, corbanI18nGetCurrent("Copied path to clipboard."), false);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		case FM_CTX_DELETE:
 			fmStartPrompt(state, app, FM_PROMPT_DELETE);
@@ -322,27 +289,33 @@ void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time
 			{
 				fmSetStatus(app, corbanI18nGetCurrent("Pasted items."), false);
 			}
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		}
 		case FM_CTX_TOGGLE_HIDDEN:
 			app->model.showHidden = !app->model.showHidden;
 			fmModelApplyFilterAndSort(&app->model);
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		case FM_CTX_REFRESH:
 			fmModelRefresh(&app->model);
 			fmUpdatePreview(app);
 			fmSetStatus(app, corbanI18nGetCurrent("Folder refreshed."), false);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			break;
 		case FM_CTX_OPEN_TERMINAL:
-			if (!fmOpenTerminalInDir(app->model.currentDir))
+			if (!fmOpenTerminalInDir(state, app->model.currentDir))
 			{
 				fmSetStatus(app, corbanI18nGetCurrent("No terminal emulator found."), true);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
+			break;
+		case FM_CTX_INFO_ITEM:
+			fmInfoModalOpenForSelection(state, app);
+			break;
+		case FM_CTX_INFO_DIR:
+			fmInfoModalOpenForPath(state, app, app->model.currentDir);
 			break;
 	}
 }

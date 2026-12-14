@@ -24,7 +24,7 @@ void fmUpdatePreview(FmApp *app)
 	}
 	const char *targetPath = "";
 	const FmEntry *focused = fmModelFocusedEntry(&app->model);
-	if (focused != NULL && !focused->isDir && fmIsImageFile(focused->name))
+	if (focused != NULL && !focused->isDir && fmIsImageFile(focused->name) && focused->sizeBytes <= 20971520ULL)
 	{
 		targetPath = focused->fullPath;
 	}
@@ -99,7 +99,7 @@ void fmStartPrompt(VeilState *state, FmApp *app, FmPromptKind kind)
 	app->promptKind = kind;
 	app->focus = FM_FOCUS_PROMPT;
 	fmSyncInputs(state, app);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 void fmCancelPrompt(VeilState *state, FmApp *app)
@@ -108,7 +108,7 @@ void fmCancelPrompt(VeilState *state, FmApp *app)
 	app->promptTargetPath[0] = '\0';
 	app->focus = FM_FOCUS_LIST;
 	fmSyncInputs(state, app);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 void fmConfirmPrompt(VeilState *state, FmApp *app)
@@ -119,7 +119,7 @@ void fmConfirmPrompt(VeilState *state, FmApp *app)
 		if (!fmCreateDir(app->model.currentDir, app->promptInput.text, created, sizeof(created)))
 		{
 			fmSetStatus(app, corbanI18nGetCurrent("Could not create folder."), true);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			return;
 		}
 		fmSetStatus(app, NULL, false);
@@ -131,7 +131,7 @@ void fmConfirmPrompt(VeilState *state, FmApp *app)
 		if (!fmRenameEntry(app->promptTargetPath, app->promptInput.text, renamed, sizeof(renamed)))
 		{
 			fmSetStatus(app, corbanI18nGetCurrent("Could not rename item."), true);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			return;
 		}
 		fmSetStatus(app, NULL, false);

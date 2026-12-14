@@ -5,6 +5,7 @@ add_executable(test_wm_layout
 target_include_directories(test_wm_layout PRIVATE
 	"${CMAKE_SOURCE_DIR}/src"
 	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
 	${X11_INCLUDE_DIRS}
 )
 target_compile_options(test_wm_layout PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
@@ -88,6 +89,7 @@ add_executable(test_snap_preview
 target_include_directories(test_snap_preview PRIVATE
 	"${CMAKE_SOURCE_DIR}/src"
 	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
 	${X11_INCLUDE_DIRS}
 	${XFIXES_INCLUDE_DIRS}
 )
@@ -102,10 +104,11 @@ add_test(NAME snap_preview COMMAND test_snap_preview)
 
 add_executable(test_canopener
 	unit/testCanOpener.c
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
 )
 target_include_directories(test_canopener PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
 	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_canopener PRIVATE
@@ -116,18 +119,22 @@ add_test(NAME canopener_core COMMAND test_canopener)
 
 add_executable(test_file_manager
 	unit/testFileManager.c
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerCore.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerOps.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerAutocomplete.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerOps.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerAutocomplete.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerInfo.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
 )
 target_include_directories(test_file_manager PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core"
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
 	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_file_manager PRIVATE
 	corban
+	pthread
 )
 target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME file_manager_core COMMAND test_file_manager)
