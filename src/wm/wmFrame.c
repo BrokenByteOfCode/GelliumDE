@@ -8,10 +8,18 @@
 #include <string.h>
 
 #define WM_BTN_W 34
-#define WM_BTN_H (WM_TITLEBAR_H - 1)
 #define WM_BTN_GAP 0
 #define WM_BTN_MARGIN_R 0
 #define WM_TOP_EDGE_GRAB 3
+
+int wmFrameTitleHeight(const WmClient *client)
+{
+	if (client != NULL && client->hasRibbon)
+	{
+		return WM_RIBBON_TITLEBAR_H;
+	}
+	return WM_TITLEBAR_H;
+}
 
 void wmFrameExtents(const WmClient *client, int *left, int *right, int *top, int *bottom)
 {
@@ -45,7 +53,7 @@ void wmFrameExtents(const WmClient *client, int *left, int *right, int *top, int
 	}
 	if (top)
 	{
-		*top = WM_TITLEBAR_H;
+		*top = wmFrameTitleHeight(client);
 	}
 	if (bottom)
 	{
@@ -123,7 +131,7 @@ void wmFrameCreate(WmState *state, WmClient *client, WmRect rect, int clientDept
 		0,
 		0,
 		(unsigned int)fw,
-		(unsigned int)WM_TITLEBAR_H,
+		(unsigned int)wmFrameTitleHeight(client),
 		0,
 		depth,
 		InputOutput,
@@ -150,11 +158,12 @@ void wmFrameInitCursors(WmState *state)
 	state->cursors[WM_HIT_EDGE_BOTTOM] = XCreateFontCursor(dpy, XC_bottom_side);
 	state->cursors[WM_HIT_EDGE_BOTTOMLEFT] = XCreateFontCursor(dpy, XC_bottom_left_corner);
 	state->cursors[WM_HIT_EDGE_LEFT] = XCreateFontCursor(dpy, XC_left_side);
+	state->cursors[WM_HIT_RIBBON_ITEM] = XCreateFontCursor(dpy, XC_hand2);
 }
 
 void wmFrameFreeCursors(WmState *state)
 {
-	for (int i = 0; i < 13; i++)
+	for (int i = 0; i < WM_HIT_COUNT; i++)
 	{
 		if (state->cursors[i] != None)
 		{
@@ -164,10 +173,10 @@ void wmFrameFreeCursors(WmState *state)
 	}
 }
 
-static void buttonRects(int frameW, WmRect *btnMin, WmRect *btnMax, WmRect *btnClose)
+static void buttonRects(int frameW, int titleH, WmRect *btnMin, WmRect *btnMax, WmRect *btnClose)
 {
 	int by = 0;
-	int bh = WM_BTN_H;
+	int bh = titleH > 1 ? titleH - 1 : 1;
 	int closeX = frameW - WM_BTN_MARGIN_R - WM_BTN_W;
 	int maxX = closeX - WM_BTN_GAP - WM_BTN_W;
 	int minX = maxX - WM_BTN_GAP - WM_BTN_W;
@@ -248,12 +257,13 @@ WmFrameHit wmFrameHitTest(const WmClient *client, int localX, int localY)
 		return WM_HIT_EDGE_RIGHT;
 	}
 
-	if (localY < WM_TITLEBAR_H)
+	int titleH = wmFrameTitleHeight(client);
+	if (localY < titleH)
 	{
 		WmRect btnMin;
 		WmRect btnMax;
 		WmRect btnClose;
-		buttonRects(w, &btnMin, &btnMax, &btnClose);
+		buttonRects(w, titleH, &btnMin, &btnMax, &btnClose);
 		if (pointInRect(btnClose, localX, localY))
 		{
 			return WM_HIT_BTN_CLOSE;
@@ -265,6 +275,24 @@ WmFrameHit wmFrameHitTest(const WmClient *client, int localX, int localY)
 		if (pointInRect(btnMin, localX, localY))
 		{
 			return WM_HIT_BTN_MIN;
+		}
+		if (client->hasRibbon)
+		{
+			double rightReserve = (double)(w - btnMin.x) + 4.0;
+			VeilUiRibbonHitKind rHit = veilUiRibbonHitTestStrip(
+				&client->ribbon,
+				(double)w,
+				(double)titleH,
+				rightReserve,
+				(double)localX,
+				(double)localY,
+				NULL,
+				NULL
+			);
+			if (rHit == VEIL_RIBBON_HIT_QUICK || rHit == VEIL_RIBBON_HIT_TAB || rHit == VEIL_RIBBON_HIT_COLLAPSE)
+			{
+				return WM_HIT_RIBBON_ITEM;
+			}
 		}
 		return WM_HIT_TITLEBAR;
 	}
@@ -279,7 +307,7 @@ void wmFrameApplyCursor(WmState *state, const WmClient *client, WmFrameHit hit)
 		return;
 	}
 	int idx = (int)hit;
-	if (idx < 0 || idx >= 13)
+	if (idx < 0 || idx >= WM_HIT_COUNT)
 	{
 		idx = 0;
 	}
@@ -297,7 +325,8 @@ void wmFrameEnsureSurfaces(WmState *state, WmClient *client)
 		return;
 	}
 	int w = client->w > 1 ? client->w : 1;
-	int titleH = client->h < WM_TITLEBAR_H ? client->h : WM_TITLEBAR_H;
+	int barH = wmFrameTitleHeight(client);
+	int titleH = client->h < barH ? client->h : barH;
 	if (titleH < 1)
 	{
 		titleH = 1;
@@ -432,34 +461,44 @@ void wmFrameRender(WmState *state, WmClient *client)
 	WmRect btnMin;
 	WmRect btnMax;
 	WmRect btnClose;
-	buttonRects(w, &btnMin, &btnMax, &btnClose);
+	buttonRects(w, titleH, &btnMin, &btnMax, &btnClose);
 
-	int rightPad = w - btnMin.x + 12;
-	int leftPad = 14;
-	int maxTitleW = w - leftPad - rightPad;
-	if (maxTitleW > 24 && client->title[0] != '\0')
+	if (client->hasRibbon)
 	{
-		VeilColor textColor = active ? t->textPrimary : t->textSecondary;
-		double textW = veilDrawMeasureText(c, t->fontFamily, 12.5, active, client->title);
-		double drawX = ((double)w - textW) * 0.5;
-		if (drawX < (double)leftPad)
+		double borderH = client->ribbon.collapsed ? (active ? 2.0 : 1.0) : 1.0;
+		VeilColor bottomCol = client->ribbon.collapsed ? hairlineColor : t->border;
+		veilCanvasFillRect(c, 0.0, (double)titleH - borderH, (double)w, borderH, 0.0, bottomCol);
+		double rightReserve = (double)(w - btnMin.x) + 4.0;
+		veilUiRibbonRenderStrip(c, t, &client->ribbon, (double)w, (double)titleH, rightReserve, active, false, client->title);
+	}
+	else
+	{
+		int rightPad = w - btnMin.x + 12;
+		int leftPad = 14;
+		int maxTitleW = w - leftPad - rightPad;
+		if (maxTitleW > 24 && client->title[0] != '\0')
 		{
-			drawX = (double)leftPad;
+			VeilColor textColor = active ? t->textPrimary : t->textSecondary;
+			double textW = veilDrawMeasureText(c, t->fontFamily, 12.5, active, client->title);
+			double drawX = ((double)w - textW) * 0.5;
+			if (drawX < (double)leftPad)
+			{
+				drawX = (double)leftPad;
+			}
+			if (drawX + textW > (double)(w - rightPad))
+			{
+				drawX = (double)leftPad;
+			}
+			double textY = (double)titleH * 0.5 + 4.5;
+			veilDrawTextEllipsized(c, t->fontFamily, 12.5, active, textColor, drawX, textY, (double)maxTitleW, client->title);
 		}
-		if (drawX + textW > (double)(w - rightPad))
-		{
-			drawX = (double)leftPad;
-		}
-		double textY = (double)WM_TITLEBAR_H * 0.5 + 4.5;
-		veilDrawTextEllipsized(c, t->fontFamily, 12.5, active, textColor, drawX, textY, (double)maxTitleW, client->title);
+		double borderH = active ? 2.0 : 1.0;
+		veilCanvasFillRect(c, 0.0, (double)titleH - borderH, (double)w, borderH, 0.0, hairlineColor);
 	}
 
 	drawControlButton(c, t, btnMin, WM_HIT_BTN_MIN, client->hoveredHit == WM_HIT_BTN_MIN, active, client->maximized);
 	drawControlButton(c, t, btnMax, WM_HIT_BTN_MAX, client->hoveredHit == WM_HIT_BTN_MAX, active, client->maximized);
 	drawControlButton(c, t, btnClose, WM_HIT_BTN_CLOSE, client->hoveredHit == WM_HIT_BTN_CLOSE, active, client->maximized);
-
-	double borderH = active ? 2.0 : 1.0;
-	veilCanvasFillRect(c, 0.0, (double)titleH - borderH, (double)w, borderH, 0.0, hairlineColor);
 
 	veilRenderTargetEnd(client->titleTarget, c);
 }

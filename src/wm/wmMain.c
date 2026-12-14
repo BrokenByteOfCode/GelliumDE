@@ -391,10 +391,10 @@ static void dispatchEvent(WmState *state, XEvent *ev)
 			break;
 		case Expose:
 		{
-			if (ev->xexpose.count == 0 && ev->xexpose.y < WM_TITLEBAR_H)
+			if (ev->xexpose.count == 0)
 			{
 				WmClient *c = wmClientFindByFrame(state, ev->xexpose.window);
-				if (c)
+				if (c && ev->xexpose.y < wmFrameTitleHeight(c))
 				{
 					wmFrameRender(state, c);
 				}
@@ -451,6 +451,32 @@ static void dispatchEvent(WmState *state, XEvent *ev)
 		default:
 			break;
 	}
+}
+
+static bool tickRibbonAnimations(WmState *state, double dt)
+{
+	bool anyActive = false;
+	for (int i = 0; i < state->clientCount; i++)
+	{
+		WmClient *c = &state->clients[i];
+		if (!c->decorated || c->fullscreen || !c->hasRibbon)
+		{
+			continue;
+		}
+		veilUiRibbonSyncStripAnimTargets(
+			&c->ribbon,
+			(double)c->w,
+			(double)wmFrameTitleHeight(c),
+			3.0 * 34.0 + 4.0,
+			state->config.reducedMotion
+		);
+		if (veilUiRibbonUpdate(&c->ribbon, dt, state->config.reducedMotion))
+		{
+			wmFrameRender(state, c);
+			anyActive = true;
+		}
+	}
+	return anyActive;
 }
 
 int main(int argc, char **argv)
@@ -535,6 +561,7 @@ int main(int argc, char **argv)
 	XFlush(state.display);
 
 	int xfd = ConnectionNumber(state.display);
+	double lastRibbonTickSec = wmNowSec();
 	while (state.running && !gStopFlag && !gRestartFlag)
 	{
 		if (gReloadConfigFlag)
@@ -551,6 +578,12 @@ int main(int argc, char **argv)
 		}
 		wmInputPumpSyncResize(&state);
 		XFlush(state.display);
+		double nowRibbonSec = wmNowSec();
+		double ribbonDt = nowRibbonSec - lastRibbonTickSec;
+		lastRibbonTickSec = nowRibbonSec;
+		if (ribbonDt < 0.001) { ribbonDt = 0.001; }
+		if (ribbonDt > 0.05) { ribbonDt = 0.05; }
+		bool ribbonAnimating = tickRibbonAnimations(&state, ribbonDt);
 		wmCompTickAndRender(&state, wmNowSec());
 		XFlush(state.display);
 
@@ -574,7 +607,7 @@ int main(int argc, char **argv)
 
 		int pollTimeout = wmCompHasPendingWork(&state)
 			? 1
-			: ((state.dragMode == WM_DRAG_RESIZE && state.syncPending) ? 16 : 250);
+			: ((ribbonAnimating || (state.dragMode == WM_DRAG_RESIZE && state.syncPending)) ? 16 : 250);
 		int layoutPollMs = wmInputLayoutGesturePollMs(&state);
 		if (layoutPollMs >= 0 && layoutPollMs < pollTimeout)
 		{

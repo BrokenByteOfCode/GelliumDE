@@ -148,12 +148,13 @@ void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHi
 		}
 		else if (client->decorated && !client->fullscreen)
 		{
-			bool titleWidthChanged = (client->titleTarget == NULL) || (client->w != prevW);
+			int barH = wmFrameTitleHeight(client);
+			bool titleSizeChanged = (client->titleTarget == NULL) || (client->w != prevW) || (client->frameH != barH);
 			XMoveResizeWindow(state->display, client->frame, client->x, client->y, (unsigned int)client->w, (unsigned int)client->h);
 			XMoveResizeWindow(state->display, client->client, left, top, (unsigned int)cw, (unsigned int)ch);
-			if (client->titleWin != None && titleWidthChanged)
+			if (client->titleWin != None && titleSizeChanged)
 			{
-				XMoveResizeWindow(state->display, client->titleWin, 0, 0, (unsigned int)client->w, (unsigned int)WM_TITLEBAR_H);
+				XMoveResizeWindow(state->display, client->titleWin, 0, 0, (unsigned int)client->w, (unsigned int)barH);
 				XMapWindow(state->display, client->titleWin);
 				wmFrameRender(state, client);
 			}
@@ -182,8 +183,8 @@ void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHi
 
 void wmClientRestack(WmState *state)
 {
-	Window order[WM_MAX_CLIENTS + 32];
-	int count = wmCompCollectOverrideRedirects(state, order, 24);
+	Window order[WM_MAX_CLIENTS + 48];
+	int count = wmCompCollectTopOverrideRedirects(state, order, 24);
 	int managedStart = count;
 
 	for (int i = state->clientCount - 1; i >= 0; i--)
@@ -207,6 +208,7 @@ void wmClientRestack(WmState *state)
 			order[count++] = c->client;
 		}
 	}
+	count += wmCompCollectDockOverrideRedirects(state, order + count, 16);
 
 	if (state->previewWin != None && state->snapPreview.mapped)
 	{

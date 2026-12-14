@@ -590,6 +590,16 @@ void wmClientHandlePropertyNotify(WmState *state, const XPropertyEvent *ev)
 	{
 		wmClientSyncDecoration(state, c);
 	}
+	else if (ev->atom == state->atoms.gelliumRibbonStrip)
+	{
+		bool heightChanged = wmEwmhReadRibbon(state, c);
+		if (heightChanged && c->decorated && !c->fullscreen && c->frame != None)
+		{
+			wmClientSetRect(state, c, (WmRect){ c->x, c->y, c->w, c->h }, false);
+			wmEwmhPublishClientState(state, c);
+		}
+		wmFrameRender(state, c);
+	}
 	else if (ev->atom == state->atoms.netWmStrutPartial || ev->atom == state->atoms.netWmStrut)
 	{
 		if (wmEwmhReadStrut(state, c))

@@ -341,7 +341,7 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 	}
 	WmComp *comp = state->comp;
 
-	WmCompWindow extracted[WM_MAX_CLIENTS + 4];
+	WmCompWindow extracted[WM_MAX_CLIENTS + 32];
 	int extCount = 0;
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -377,7 +377,7 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 	wmCompMarkFullDirty(comp);
 }
 
-int wmCompCollectOverrideRedirects(const WmState *state, Window *out, int maxOut)
+int wmCompCollectTopOverrideRedirects(const WmState *state, Window *out, int maxOut)
 {
 	if (state == NULL || state->comp == NULL || out == NULL || maxOut <= 0)
 	{
@@ -394,6 +394,17 @@ int wmCompCollectOverrideRedirects(const WmState *state, Window *out, int maxOut
 			out[n++] = w->win;
 		}
 	}
+	return n;
+}
+
+int wmCompCollectDockOverrideRedirects(const WmState *state, Window *out, int maxOut)
+{
+	if (state == NULL || state->comp == NULL || out == NULL || maxOut <= 0)
+	{
+		return 0;
+	}
+	const WmComp *comp = state->comp;
+	int n = 0;
 	for (int i = comp->windowCount - 1; i >= 0 && n < maxOut; i--)
 	{
 		const WmCompWindow *w = &comp->windows[i];

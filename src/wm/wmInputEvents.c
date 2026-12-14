@@ -163,6 +163,61 @@ void wmInputHandleButtonPress(WmState *state, const XButtonEvent *ev)
 		wmInputStartResize(state, byFrame, hit, ev->x_root, ev->y_root);
 		return;
 	}
+	if (hit == WM_HIT_RIBBON_ITEM && byFrame->hasRibbon)
+	{
+		int rIdx = -1;
+		int rAct = -1;
+		double rightReserve = 3.0 * 34.0 + 4.0;
+		VeilUiRibbonHitKind rHit = veilUiRibbonHitTestStrip(
+			&byFrame->ribbon,
+			(double)byFrame->w,
+			(double)wmFrameTitleHeight(byFrame),
+			rightReserve,
+			(double)ev->x,
+			(double)ev->y,
+			&rIdx,
+			&rAct
+		);
+		if (rHit == VEIL_RIBBON_HIT_QUICK && rAct > 0)
+		{
+			wmEwmhSendRibbonEvent(state, byFrame->client, VEIL_RIBBON_EV_QUICK, (long)rAct);
+		}
+		else if (rHit == VEIL_RIBBON_HIT_TAB && rIdx >= 0)
+		{
+			if (rIdx == byFrame->ribbon.activeTab && !byFrame->ribbon.collapsed)
+			{
+				veilUiRibbonSetCollapsed(&byFrame->ribbon, true, state->config.reducedMotion);
+				wmEwmhSendRibbonEvent(state, byFrame->client, VEIL_RIBBON_EV_COLLAPSE, 1);
+			}
+			else
+			{
+				veilUiRibbonSetActiveTab(&byFrame->ribbon, rIdx, state->config.reducedMotion);
+				wmEwmhSendRibbonEvent(state, byFrame->client, VEIL_RIBBON_EV_TAB, (long)rIdx);
+			}
+			veilUiRibbonSyncStripAnimTargets(
+				&byFrame->ribbon,
+				(double)byFrame->w,
+				(double)wmFrameTitleHeight(byFrame),
+				rightReserve,
+				state->config.reducedMotion
+			);
+			wmFrameRender(state, byFrame);
+		}
+		else if (rHit == VEIL_RIBBON_HIT_COLLAPSE)
+		{
+			veilUiRibbonSetCollapsed(&byFrame->ribbon, !byFrame->ribbon.collapsed, state->config.reducedMotion);
+			wmEwmhSendRibbonEvent(state, byFrame->client, VEIL_RIBBON_EV_COLLAPSE, byFrame->ribbon.collapsed ? 1L : 0L);
+			veilUiRibbonSyncStripAnimTargets(
+				&byFrame->ribbon,
+				(double)byFrame->w,
+				(double)wmFrameTitleHeight(byFrame),
+				rightReserve,
+				state->config.reducedMotion
+			);
+			wmFrameRender(state, byFrame);
+		}
+		return;
+	}
 	if (hit == WM_HIT_TITLEBAR)
 	{
 		double now = veilAnimNowSec();
@@ -357,7 +412,20 @@ void wmInputHandleMotionNotify(WmState *state, const XMotionEvent *ev)
 	}
 	WmFrameHit hit = wmFrameHitTest(byFrame, ev->x, ev->y);
 	wmFrameApplyCursor(state, byFrame, hit);
-	if (hit != byFrame->hoveredHit)
+	bool ribbonHoverChanged = false;
+	if (byFrame->hasRibbon)
+	{
+		double rightReserve = 3.0 * 34.0 + 4.0;
+		ribbonHoverChanged = veilUiRibbonUpdateStripHover(
+			&byFrame->ribbon,
+			(double)byFrame->w,
+			(double)wmFrameTitleHeight(byFrame),
+			rightReserve,
+			(double)ev->x,
+			(double)ev->y
+		);
+	}
+	if (hit != byFrame->hoveredHit || ribbonHoverChanged)
 	{
 		byFrame->hoveredHit = hit;
 		wmFrameRender(state, byFrame);
@@ -371,7 +439,14 @@ void wmInputHandleLeaveNotify(WmState *state, const XCrossingEvent *ev)
 	{
 		return;
 	}
-	if (byFrame->hoveredHit != WM_HIT_NONE)
+	bool ribbonCleared = false;
+	if (byFrame->hasRibbon && byFrame->ribbon.hoveredKind != VEIL_RIBBON_HIT_NONE)
+	{
+		byFrame->ribbon.hoveredKind = VEIL_RIBBON_HIT_NONE;
+		byFrame->ribbon.hoveredIndex = -1;
+		ribbonCleared = true;
+	}
+	if (byFrame->hoveredHit != WM_HIT_NONE || ribbonCleared)
 	{
 		byFrame->hoveredHit = WM_HIT_NONE;
 		wmFrameRender(state, byFrame);

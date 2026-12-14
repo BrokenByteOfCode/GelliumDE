@@ -3,6 +3,7 @@
 
 #include "wm/wmState.h"
 
+int wmFrameTitleHeight(const WmClient *client);
 void wmFrameExtents(const WmClient *client, int *left, int *right, int *top, int *bottom);
 void wmFrameCreate(WmState *state, WmClient *client, WmRect rect, int clientDepth);
 void wmFrameInitCursors(WmState *state);

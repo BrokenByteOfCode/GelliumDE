@@ -4,6 +4,7 @@
 #include "renderer/veilRenderer.h"
 #include "state/veilConfig.h"
 #include "state/veilTokens.h"
+#include "ui/veilUiRibbon.h"
 #include "utils/veilAnim.h"
 
 #include <X11/Xlib.h>
@@ -14,6 +15,7 @@
 #define WM_MAX_MONITORS 8
 #define WM_MAX_CLIENTS 256
 #define WM_TITLEBAR_H 30
+#define WM_RIBBON_TITLEBAR_H 36
 #define WM_BORDER_W 0
 #define WM_EDGE_GRAB 6
 #define WM_CORNER_GRAB 14
@@ -81,7 +83,9 @@ typedef enum
 	WM_HIT_EDGE_BOTTOMRIGHT,
 	WM_HIT_EDGE_BOTTOM,
 	WM_HIT_EDGE_BOTTOMLEFT,
-	WM_HIT_EDGE_LEFT
+	WM_HIT_EDGE_LEFT,
+	WM_HIT_RIBBON_ITEM,
+	WM_HIT_COUNT
 } WmFrameHit;
 
 typedef enum
@@ -140,6 +144,8 @@ typedef struct
 	WmFrameHit hoveredHit;
 	double lastTitleClickSec;
 	int inputGroup;
+	bool hasRibbon;
+	VeilUiRibbon ribbon;
 } WmClient;
 
 typedef struct
@@ -188,6 +194,9 @@ typedef struct
 	Atom netWmSyncRequest;
 	Atom netWmSyncRequestCounter;
 	Atom gelliumSavedRect;
+	Atom gelliumRibbonSupported;
+	Atom gelliumRibbonStrip;
+	Atom gelliumRibbonEvent;
 } WmAtoms;
 
 typedef struct
@@ -256,7 +265,7 @@ typedef struct
 	WmSnapPreview snapPreview;
 	Window edgeWins[8];
 
-	Cursor cursors[13];
+	Cursor cursors[WM_HIT_COUNT];
 
 	bool running;
 	bool needsRestart;

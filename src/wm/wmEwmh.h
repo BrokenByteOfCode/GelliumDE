@@ -19,5 +19,7 @@ void wmEwmhReadSizeHints(WmState *state, WmClient *client);
 WmRect wmEwmhWorkAreaForMonitor(const WmState *state, int monitorIndex);
 void wmEwmhSendConfigureNotify(WmState *state, const WmClient *client);
 void wmEwmhSendProtocol(WmState *state, Window win, Atom protocol);
+bool wmEwmhReadRibbon(WmState *state, WmClient *client);
+void wmEwmhSendRibbonEvent(WmState *state, Window win, long kind, long value);
 
 #endif
