@@ -3,8 +3,9 @@
 #include "canOpenerCore.h"
 #include "fileManagerAutocomplete.h"
 #include "fileManagerCore.h"
-#include "fileManagerIcons.h"
+#include "fileManagerInfo.h"
 #include "state/veilPlaces.h"
+#include "ui/veilUiFileBrowser.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -106,16 +107,16 @@ int main(void)
 	assert(dateBuf[0] != '\0');
 	assert(fmIsImageFile("photo.png"));
 	assert(!fmIsImageFile("notes.txt"));
-	assert(fmDetectFileKind("docs", true, 0040755) == FM_KIND_DIR);
-	assert(fmDetectFileKind("photo.webp", false, 0100644) == FM_KIND_IMAGE);
-	assert(fmDetectFileKind("song.flac", false, 0100644) == FM_KIND_AUDIO);
-	assert(fmDetectFileKind("clip.mkv", false, 0100644) == FM_KIND_VIDEO);
-	assert(fmDetectFileKind("pack.tar.gz", false, 0100644) == FM_KIND_ARCHIVE);
-	assert(fmDetectFileKind("main.c", false, 0100644) == FM_KIND_CODE);
-	assert(fmDetectFileKind("manual.pdf", false, 0100644) == FM_KIND_PDF);
-	assert(fmDetectFileKind("readme.md", false, 0100644) == FM_KIND_TEXT);
-	assert(fmDetectFileKind("tool", false, 0100755) == FM_KIND_EXEC);
-	assert(fmDetectFileKind("unknown.xyz", false, 0100644) == FM_KIND_GENERIC);
+	assert(veilUiDetectFileKind("docs", true, 0040755) == VEIL_FILE_KIND_DIR);
+	assert(veilUiDetectFileKind("photo.webp", false, 0100644) == VEIL_FILE_KIND_IMAGE);
+	assert(veilUiDetectFileKind("song.flac", false, 0100644) == VEIL_FILE_KIND_AUDIO);
+	assert(veilUiDetectFileKind("clip.mkv", false, 0100644) == VEIL_FILE_KIND_VIDEO);
+	assert(veilUiDetectFileKind("pack.tar.gz", false, 0100644) == VEIL_FILE_KIND_ARCHIVE);
+	assert(veilUiDetectFileKind("main.c", false, 0100644) == VEIL_FILE_KIND_CODE);
+	assert(veilUiDetectFileKind("manual.pdf", false, 0100644) == VEIL_FILE_KIND_PDF);
+	assert(veilUiDetectFileKind("readme.md", false, 0100644) == VEIL_FILE_KIND_TEXT);
+	assert(veilUiDetectFileKind("tool", false, 0100755) == VEIL_FILE_KIND_EXEC);
+	assert(veilUiDetectFileKind("unknown.xyz", false, 0100644) == VEIL_FILE_KIND_GENERIC);
 
 	fmModelSelectOnly(&fm, 0);
 	fmModelToggleSelect(&fm, 2, true, false);
@@ -127,6 +128,34 @@ int main(void)
 	snprintf(copiedFile, sizeof(copiedFile), "%s/notes.txt", renamedDir);
 	struct stat st;
 	assert(stat(copiedFile, &st) == 0);
+
+	char pasteSubDir[FM_PATH_MAX];
+	assert(fmCreateDir(root, "paste_target", pasteSubDir, sizeof(pasteSubDir)));
+	fmModelRefresh(&fm);
+	int noteVisIdx = -1;
+	for (int v = 0; v < fm.visibleCount; v++)
+	{
+		if (strcmp(fm.entries[fm.visibleIndices[v]].name, "notes.txt") == 0)
+		{
+			noteVisIdx = v;
+			break;
+		}
+	}
+	assert(noteVisIdx >= 0);
+	fmModelSelectOnly(&fm, noteVisIdx);
+	fmClipboardSetFromSelection(&fm, FM_CLIP_CUT);
+	assert(fmIsPathInClipboardCut(&fm, fileNote));
+	assert(!fmIsPathInClipboardCut(&fm, dirAlpha));
+	int pasteFailed = 0;
+	int pasteDone = fmClipboardPasteToDir(&fm, pasteSubDir, &pasteFailed);
+	assert(pasteDone == 1 && pasteFailed == 0);
+	assert(fm.clipboardOp == FM_CLIP_NONE && fm.clipboardCount == 0);
+	char movedFile[FM_PATH_MAX + 32];
+	snprintf(movedFile, sizeof(movedFile), "%s/notes.txt", pasteSubDir);
+	assert(stat(movedFile, &st) == 0);
+	assert(stat(fileNote, &st) != 0);
+	assert(fmCopyOrMovePath(movedFile, root, true));
+	assert(fmDeletePath(pasteSubDir));
 
 	FmAutocomplete ac;
 	fmAutocompleteInit(&ac);
@@ -170,5 +199,84 @@ int main(void)
 	rmdir(gelliumDir);
 	rmdir(xdgDir);
 	rmdir(root);
+
+	char exact[48];
+	fmInfoFormatExactBytes(0, exact, sizeof(exact));
+	assert(strcmp(exact, "0 B") == 0);
+	fmInfoFormatExactBytes(1234567, exact, sizeof(exact));
+	assert(strcmp(exact, "1,234,567 B") == 0);
+
+	char infoTmp[] = "/tmp/gellium-fm-info-XXXXXX";
+	char *infoRoot = mkdtemp(infoTmp);
+	assert(infoRoot != NULL);
+	char subDir[512];
+	char f1[512];
+	char f2[1024];
+	char linkPath[512];
+	snprintf(subDir, sizeof(subDir), "%s/sub", infoRoot);
+	snprintf(f1, sizeof(f1), "%s/a.bin", infoRoot);
+	snprintf(f2, sizeof(f2), "%s/b.bin", subDir);
+	snprintf(linkPath, sizeof(linkPath), "%s/link_a", infoRoot);
+	mkdir(subDir, 0755);
+	FILE *fp1 = fopen(f1, "wb");
+	assert(fp1 != NULL);
+	fwrite("12345", 1, 5, fp1);
+	fclose(fp1);
+	FILE *fp2 = fopen(f2, "wb");
+	assert(fp2 != NULL);
+	fwrite("1234567", 1, 7, fp2);
+	fclose(fp2);
+	assert(symlink(f1, linkPath) == 0);
+
+	FmItemInfo single;
+	assert(fmInfoInspectSingle(f1, &single));
+	assert(!single.isDir && single.totalBytes == 5);
+
+	FmItemInfo linkInfo;
+	assert(fmInfoInspectSingle(linkPath, &linkInfo));
+	assert(linkInfo.isSymlink && strcmp(linkInfo.linkTarget, f1) == 0);
+
+	const char *scanPaths[1] = { infoRoot };
+	uint64_t bytes = 0, files = 0, dirs = 0, unreadable = 0;
+	assert(fmInfoScanPathsSync(scanPaths, 1, NULL, &bytes, &files, &dirs, &unreadable));
+	uint64_t expectedBytes = 12ULL + (uint64_t)strlen(f1);
+	assert(bytes == expectedBytes && files == 3 && dirs == 1 && unreadable == 0);
+
+	FmInfoScanSession sess;
+	fmInfoSessionInit(&sess);
+	fmInfoSessionStart(&sess, scanPaths, 1);
+	FmItemInfo snap;
+	memset(&snap, 0, sizeof(snap));
+	for (int t = 0; t < 200; t++)
+	{
+		fmInfoSessionPoll(&sess, &snap);
+		if (snap.scanComplete)
+		{
+			break;
+		}
+		struct timespec ts = { 0, 5000000L };
+		nanosleep(&ts, NULL);
+	}
+	fmInfoSessionStop(&sess);
+	assert(snap.scanComplete && snap.totalBytes == expectedBytes && snap.fileCount == 3 && snap.dirCount == 1);
+
+	char permErr[128];
+	assert(fmInfoApplyPermissions(f1, 0644u, permErr, sizeof(permErr)));
+	FmItemInfo permInfo;
+	assert(fmInfoInspectSingle(f1, &permInfo));
+	assert((permInfo.mode & 0777u) == 0644u);
+	assert(strstr(permInfo.permText, "0644") != NULL);
+	assert(fmInfoApplyPermissions(f1, 0755u, permErr, sizeof(permErr)));
+	assert(fmInfoInspectSingle(f1, &permInfo));
+	assert((permInfo.mode & 0777u) == 0755u);
+	assert(strstr(permInfo.permText, "0755") != NULL);
+	assert(!fmInfoApplyPermissions("/nonexistent/gellium_fm_perm_test", 0644u, permErr, sizeof(permErr)));
+	assert(permErr[0] != '\0');
+
+	unlink(linkPath);
+	unlink(f2);
+	unlink(f1);
+	rmdir(subDir);
+	rmdir(infoRoot);
 	return 0;
 }

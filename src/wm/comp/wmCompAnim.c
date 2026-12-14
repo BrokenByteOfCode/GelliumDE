@@ -221,6 +221,22 @@ void wmCompGhostClearAll(WmComp *comp)
 	}
 }
 
+void wmCompGhostCancelForWindow(WmComp *comp, Window win)
+{
+	if (comp == NULL || win == None)
+	{
+		return;
+	}
+	for (int i = 0; i < WM_COMP_MAX_GHOSTS; i++)
+	{
+		if (comp->ghosts[i].active && comp->ghosts[i].anchorWin == win)
+		{
+			destroyGhost(comp, &comp->ghosts[i]);
+			comp->needsRedraw = true;
+		}
+	}
+}
+
 void wmCompGhostSpawn(
 	WmComp *comp,
 	WmCompWindow *win,

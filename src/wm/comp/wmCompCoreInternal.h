@@ -13,6 +13,7 @@ void wmCompReleaseWindowResources(WmComp *comp, WmCompWindow *w);
 void wmCompAddWindow(WmState *state, WmComp *comp, Window win, bool initialScan);
 void wmCompRemoveWindowAt(WmComp *comp, int idx, bool spawnCloseGhost);
 void wmCompRestackWindow(WmComp *comp, Window win, Window aboveWin);
+void wmCompRaiseWindowToTop(WmComp *comp, Window win);
 
 void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w);
 void wmCompSyncWindowTextures(WmComp *comp);

@@ -188,18 +188,34 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 
 	bool isPopup = hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, state->atoms.netWmWindowTypePopupMenu) ||
 		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeTooltip) ||
-		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeDropdown);
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeDropdown) ||
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeCombo) ||
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeMenu) ||
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, comp->atomWindowTypeDnd) ||
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, state->atoms.netWmWindowTypeNotification) ||
+		hasAtomProperty(comp->display, inspectWin, state->atoms.netWmWindowType, state->atoms.netWmWindowTypeUtility);
 
-	if (w->depth == 32 && !rules.isCsd)
+	bool isThirdPartyOverlay = isPopup || w->overrideRedirect;
+
+	if (w->depth == 32 && !rules.isCsd && !isThirdPartyOverlay)
 	{
 		rules.blurBackground = true;
 	}
 
-	if (isPopup)
+	if (isThirdPartyOverlay)
 	{
-		rules.cornerRadius = 10.0f;
-		rules.hasShadow = true;
-		rules.blurBackground = true;
+		rules.blurBackground = false;
+		rules.allowAnimations = false;
+		if (w->depth == 32)
+		{
+			rules.cornerRadius = 0.0f;
+			rules.hasShadow = false;
+		}
+		else
+		{
+			rules.cornerRadius = 8.0f;
+			rules.hasShadow = true;
+		}
 	}
 
 	XClassHint hint;

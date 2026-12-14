@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/power/veilPower.h"
+#include "utils/veilExec.h"
 
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/dpms.h>
@@ -17,9 +18,20 @@
 #define POWER_MIN_BRIGHTNESS 15.0
 #define POWER_MAX_BRIGHTNESS 100.0
 
+typedef enum
+{
+	BRIGHT_CLI_NONE = 0,
+	BRIGHT_CLI_BRIGHTNESSCTL,
+	BRIGHT_CLI_LIGHT,
+	BRIGHT_CLI_BRILLO,
+	BRIGHT_CLI_XBACKLIGHT
+} BrightnessCliKind;
+
 static VeilBrightnessBackend gBackend = VEIL_BRIGHTNESS_NONE;
+static BrightnessCliKind gBrightnessCliKind = BRIGHT_CLI_NONE;
 static char gBrightnessPath[512];
-static char gBrightnessctlPath[128];
+static char gBacklightDevice[256];
+static char gBrightnessCliPath[256];
 static long gMaxBrightness = 0;
 static bool gDirectSysfsWrite = false;
 static XSyncCounter gIdleCounter = None;
@@ -56,43 +68,6 @@ static bool readLongFromFile(const char *path, long *valueOut)
 	return ok;
 }
 
-static void findExecutable(const char *const *candidates, int count, char *outPath, size_t outSize)
-{
-	outPath[0] = '\0';
-	for (int i = 0; i < count; i++)
-	{
-		if (access(candidates[i], X_OK) == 0)
-		{
-			snprintf(outPath, outSize, "%s", candidates[i]);
-			return;
-		}
-	}
-}
-
-static void spawnDetachedArgv(const char *path, char *const argv[])
-{
-	pid_t pid = fork();
-	if (pid < 0)
-	{
-		return;
-	}
-	if (pid == 0)
-	{
-		if (setsid() < 0)
-		{
-			_exit(127);
-		}
-		pid_t grand = fork();
-		if (grand != 0)
-		{
-			_exit(0);
-		}
-		execv(path, argv);
-		_exit(127);
-	}
-	waitpid(pid, NULL, 0);
-}
-
 static bool probeHardwareBacklight(void)
 {
 	DIR *dir = opendir("/sys/class/backlight");
@@ -101,12 +76,24 @@ static bool probeHardwareBacklight(void)
 		return false;
 	}
 
-	static const char *const kBrightnessctlPaths[] = {
-		"/usr/bin/brightnessctl",
-		"/usr/local/bin/brightnessctl",
-		"/bin/brightnessctl"
-	};
-	findExecutable(kBrightnessctlPaths, 3, gBrightnessctlPath, sizeof(gBrightnessctlPath));
+	gBrightnessCliKind = BRIGHT_CLI_NONE;
+	gBrightnessCliPath[0] = '\0';
+	if (veilExecFindInPath("brightnessctl", gBrightnessCliPath, (int)sizeof(gBrightnessCliPath)))
+	{
+		gBrightnessCliKind = BRIGHT_CLI_BRIGHTNESSCTL;
+	}
+	else if (veilExecFindInPath("light", gBrightnessCliPath, (int)sizeof(gBrightnessCliPath)))
+	{
+		gBrightnessCliKind = BRIGHT_CLI_LIGHT;
+	}
+	else if (veilExecFindInPath("brillo", gBrightnessCliPath, (int)sizeof(gBrightnessCliPath)))
+	{
+		gBrightnessCliKind = BRIGHT_CLI_BRILLO;
+	}
+	else if (veilExecFindInPath("xbacklight", gBrightnessCliPath, (int)sizeof(gBrightnessCliPath)))
+	{
+		gBrightnessCliKind = BRIGHT_CLI_XBACKLIGHT;
+	}
 
 	struct dirent *ent = NULL;
 	bool found = false;
@@ -134,12 +121,13 @@ static bool probeHardwareBacklight(void)
 		}
 
 		bool canWrite = (access(curPath, W_OK) == 0);
-		if (!canWrite && gBrightnessctlPath[0] == '\0')
+		if (!canWrite && gBrightnessCliKind == BRIGHT_CLI_NONE)
 		{
 			continue;
 		}
 
 		snprintf(gBrightnessPath, sizeof(gBrightnessPath), "%s", curPath);
+		snprintf(gBacklightDevice, sizeof(gBacklightDevice), "%s", ent->d_name);
 		gMaxBrightness = maxVal;
 		gDirectSysfsWrite = canWrite;
 		found = true;
@@ -233,8 +221,10 @@ static void probeIdleCounter(Display *display)
 void veilPowerInit(Display *display, Window root)
 {
 	gBackend = VEIL_BRIGHTNESS_NONE;
+	gBrightnessCliKind = BRIGHT_CLI_NONE;
 	gBrightnessPath[0] = '\0';
-	gBrightnessctlPath[0] = '\0';
+	gBacklightDevice[0] = '\0';
+	gBrightnessCliPath[0] = '\0';
 	gMaxBrightness = 0;
 	gDirectSysfsWrite = false;
 	gLastSuspendSec = -1000.0;
@@ -380,13 +370,39 @@ bool veilPowerSetBrightness(Display *display, Window root, double percent)
 				return true;
 			}
 		}
-		if (gBrightnessctlPath[0] != '\0')
+		if (gBrightnessCliKind != BRIGHT_CLI_NONE && gBrightnessCliPath[0] != '\0')
 		{
 			char pctArg[16];
-			snprintf(pctArg, sizeof(pctArg), "%d%%", (int)llround(pct));
-			char *argv[] = { "brightnessctl", "-q", "set", pctArg, NULL };
-			spawnDetachedArgv(gBrightnessctlPath, argv);
-			return true;
+			int rounded = (int)llround(pct);
+			if (gBrightnessCliKind == BRIGHT_CLI_BRIGHTNESSCTL)
+			{
+				snprintf(pctArg, sizeof(pctArg), "%d%%", rounded);
+				if (gBacklightDevice[0] != '\0')
+				{
+					char *argv[] = { gBrightnessCliPath, "-q", "-d", gBacklightDevice, "set", pctArg, NULL };
+					veilExecSpawnArgv(argv);
+				}
+				else
+				{
+					char *argv[] = { gBrightnessCliPath, "-q", "set", pctArg, NULL };
+					veilExecSpawnArgv(argv);
+				}
+				return true;
+			}
+			if (gBrightnessCliKind == BRIGHT_CLI_LIGHT || gBrightnessCliKind == BRIGHT_CLI_BRILLO)
+			{
+				snprintf(pctArg, sizeof(pctArg), "%d", rounded);
+				char *argv[] = { gBrightnessCliPath, "-S", pctArg, NULL };
+				veilExecSpawnArgv(argv);
+				return true;
+			}
+			if (gBrightnessCliKind == BRIGHT_CLI_XBACKLIGHT)
+			{
+				snprintf(pctArg, sizeof(pctArg), "%d", rounded);
+				char *argv[] = { gBrightnessCliPath, "-set", pctArg, NULL };
+				veilExecSpawnArgv(argv);
+				return true;
+			}
 		}
 	}
 
@@ -435,7 +451,7 @@ void veilPowerApplyDisplayTimeout(Display *display, int minutes)
 	XFlush(display);
 }
 
-void veilPowerTick(Display *display, int sleepMinutes, double nowSec)
+void veilPowerTick(Display *display, int sleepMinutes, double nowSec, const char *suspendCommand)
 {
 	if (display == NULL || sleepMinutes <= 0 || gIdleCounter == None)
 	{
@@ -456,7 +472,7 @@ void veilPowerTick(Display *display, int sleepMinutes, double nowSec)
 	if (idleMs >= thresholdMs && (nowSec - gLastSuspendSec) > 30.0)
 	{
 		gLastSuspendSec = nowSec;
-		veilPowerSuspendNow();
+		veilPowerSuspendNow(suspendCommand);
 	}
 }
 
@@ -481,22 +497,121 @@ void veilPowerScreenOffNow(Display *display)
 	XFlush(display);
 }
 
-void veilPowerSuspendNow(void)
+static bool isSystemdRunning(void)
 {
-	static const char *const kSuspendBins[] = {
-		"/usr/bin/systemctl",
-		"/bin/systemctl",
-		"/usr/bin/loginctl",
-		"/bin/loginctl"
-	};
+	return access("/run/systemd/system", F_OK) == 0;
+}
 
-	char binPath[128];
-	findExecutable(kSuspendBins, 4, binPath, sizeof(binPath));
-	if (binPath[0] == '\0')
+void veilPowerSuspendNow(const char *customCommand)
+{
+	if (customCommand != NULL && customCommand[0] != '\0')
 	{
+		veilExecSpawnDetached(customCommand);
 		return;
 	}
 
-	char *argv[] = { binPath, "suspend", NULL };
-	spawnDetachedArgv(binPath, argv);
+	char binPath[256];
+	if (isSystemdRunning() && veilExecFindInPath("systemctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "suspend", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("loginctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "suspend", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("zzz", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("pm-suspend", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("acpiconf", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "-s", "3", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("apm", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "-z", NULL };
+		veilExecSpawnArgv(argv);
+	}
+}
+
+void veilPowerRebootNow(const char *customCommand)
+{
+	if (customCommand != NULL && customCommand[0] != '\0')
+	{
+		veilExecSpawnDetached(customCommand);
+		return;
+	}
+
+	char binPath[256];
+	if (isSystemdRunning() && veilExecFindInPath("systemctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "reboot", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("loginctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "reboot", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("reboot", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("shutdown", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "-r", "now", NULL };
+		veilExecSpawnArgv(argv);
+	}
+}
+
+void veilPowerPoweroffNow(const char *customCommand)
+{
+	if (customCommand != NULL && customCommand[0] != '\0')
+	{
+		veilExecSpawnDetached(customCommand);
+		return;
+	}
+
+	char binPath[256];
+	if (isSystemdRunning() && veilExecFindInPath("systemctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "poweroff", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("loginctl", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "poweroff", NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("poweroff", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, NULL };
+		veilExecSpawnArgv(argv);
+		return;
+	}
+	if (veilExecFindInPath("shutdown", binPath, (int)sizeof(binPath)))
+	{
+		char *argv[] = { binPath, "-h", "now", NULL };
+		veilExecSpawnArgv(argv);
+	}
 }

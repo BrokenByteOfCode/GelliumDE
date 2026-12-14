@@ -10,8 +10,9 @@ FmLayout fmComputeLayout(const FmApp *app)
 	double pad = w < 560.0 ? 10.0 : 14.0;
 
 	lay.mobile = (app->winW < 600);
+	lay.ribbonH = veilUiRibbonHeight(&app->ribbon);
 	lay.footerH = FM_FOOTER_H;
-	lay.sidebarW = lay.mobile ? w : veilClamp(w * 0.21, 172.0, 216.0);
+	lay.sidebarW = lay.mobile ? w : veilClamp(w * 0.20, 168.0, 212.0);
 	double contentX = lay.mobile ? pad : (lay.sidebarW + pad);
 	double contentW = lay.mobile ? (w - pad * 2.0) : (w - lay.sidebarW - pad * 2.0);
 	if (contentW < 160.0)
@@ -19,76 +20,22 @@ FmLayout fmComputeLayout(const FmApp *app)
 		contentW = 160.0;
 	}
 
-	lay.navBtn = lay.mobile ? (VeilRect){ 8.0, 8.0, 34.0, 34.0 } : (VeilRect){ -1000.0, -1000.0, 0.0, 0.0 };
+	lay.navBtn = lay.mobile ? (VeilRect){ 8.0, lay.ribbonH + 8.0, 34.0, 34.0 } : (VeilRect){ -1000.0, -1000.0, 0.0, 0.0 };
 
-	double row1Y = lay.mobile ? 52.0 : 12.0;
+	double row1Y = lay.ribbonH + (lay.mobile ? 48.0 : 10.0);
 	double btnSz = 32.0;
 	double gap = 6.0;
-	double x = contentX;
-
-	lay.backBtn = (VeilRect){ x, row1Y, btnSz, btnSz };
-	x += btnSz + gap;
-	lay.fwdBtn = (VeilRect){ x, row1Y, btnSz, btnSz };
-	x += btnSz + gap;
-	lay.upBtn = (VeilRect){ x, row1Y, btnSz, btnSz };
-	x += btnSz + gap;
-
 	double rightBtnsW = btnSz * 2.0 + gap;
-	double pathW = contentX + contentW - x - rightBtnsW - gap;
+	double pathW = contentW - rightBtnsW - gap;
 	if (pathW < 80.0)
 	{
 		pathW = 80.0;
 	}
-	lay.pathRect = (VeilRect){ x, row1Y, pathW, btnSz };
-	lay.favBtn = (VeilRect){ x + pathW + gap, row1Y, btnSz, btnSz };
+	lay.pathRect = (VeilRect){ contentX, row1Y, pathW, btnSz };
+	lay.favBtn = (VeilRect){ contentX + pathW + gap, row1Y, btnSz, btnSz };
 	lay.filterBtn = (VeilRect){ lay.favBtn.x + btnSz + gap, row1Y, btnSz, btnSz };
 
-	double row2Y = row1Y + btnSz + 8.0;
-	double toolBtnH = 30.0;
-	double toggleW = 84.0;
-	bool wrapToolbar = (contentW < 660.0);
-	double curY = row2Y;
-
-	if (wrapToolbar)
-	{
-		double btnW3 = (contentW - 10.0) / 3.0;
-		lay.newFolderBtn = (VeilRect){ contentX, row2Y, btnW3, toolBtnH };
-		lay.renameBtn = (VeilRect){ contentX + btnW3 + 5.0, row2Y, btnW3, toolBtnH };
-		lay.copyBtn = (VeilRect){ contentX + (btnW3 + 5.0) * 2.0, row2Y, btnW3, toolBtnH };
-
-		double row3Y = row2Y + toolBtnH + 6.0;
-		double availW3 = contentW - toggleW - 8.0;
-		double btnW3b = (availW3 - 10.0) / 3.0;
-		if (btnW3b < 48.0) { btnW3b = 48.0; }
-		lay.cutBtn = (VeilRect){ contentX, row3Y, btnW3b, toolBtnH };
-		lay.pasteBtn = (VeilRect){ contentX + btnW3b + 5.0, row3Y, btnW3b, toolBtnH };
-		lay.deleteBtn = (VeilRect){ contentX + (btnW3b + 5.0) * 2.0, row3Y, btnW3b, toolBtnH };
-		lay.viewToggleRect = (VeilRect){ contentX + contentW - toggleW, row3Y, toggleW, toolBtnH };
-		curY = row3Y + toolBtnH + 8.0;
-	}
-	else
-	{
-		double availToolW = contentW - toggleW - 8.0;
-		double toolBtnW = availToolW / 6.0 - 5.0;
-		if (toolBtnW > 106.0)
-		{
-			toolBtnW = 106.0;
-		}
-		double tx = contentX;
-		lay.newFolderBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		tx += toolBtnW + 5.0;
-		lay.renameBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		tx += toolBtnW + 5.0;
-		lay.copyBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		tx += toolBtnW + 5.0;
-		lay.cutBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		tx += toolBtnW + 5.0;
-		lay.pasteBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		tx += toolBtnW + 5.0;
-		lay.deleteBtn = (VeilRect){ tx, row2Y, toolBtnW, toolBtnH };
-		lay.viewToggleRect = (VeilRect){ contentX + contentW - toggleW, row2Y, toggleW, toolBtnH };
-		curY = row2Y + toolBtnH + 8.0;
-	}
+	double curY = row1Y + btnSz + 8.0;
 
 	double filterProg = veilClamp(app->filterSlide.value, 0.0, 1.0);
 	double filterH = filterProg * 38.0;
@@ -107,11 +54,9 @@ FmLayout fmComputeLayout(const FmApp *app)
 	curY += promptH;
 
 	lay.headerH = curY;
-	lay.toolbarH = toolBtnH;
 
-	double previewProg = (w >= 720.0) ? veilClamp(app->previewSlide.value, 0.0, 1.0) : 0.0;
-	double targetPreviewW = veilClamp(w * 0.24, 210.0, 260.0);
-	double previewW = previewProg * targetPreviewW;
+	bool showInspector = (!lay.mobile && w >= 720.0 && app->inspectorVisible);
+	double previewW = showInspector ? veilClamp(w * 0.24, 224.0, 268.0) : 0.0;
 	double listW = contentW - (previewW > 1.0 ? (previewW + 10.0) : 0.0);
 	if (listW < 160.0)
 	{
@@ -142,7 +87,7 @@ FmLayout fmComputeLayout(const FmApp *app)
 	}
 	lay.listRect = (VeilRect){ contentX, listY, listW, listH };
 	lay.previewRect = (VeilRect){ contentX + listW + 10.0, curY, previewW, listH + listHeaderH };
-	lay.hiddenRect = (VeilRect){ 12.0, h - lay.footerH - 42.0, lay.sidebarW - 24.0, 32.0 };
+	lay.hiddenRect = (VeilRect){ 0.0, h - lay.footerH - 10.0, 0.0, 0.0 };
 
 	double gridInnerW = listW - 24.0;
 	int cols = (int)floor((gridInnerW + FM_GRID_GAP) / (FM_GRID_MIN_W + FM_GRID_GAP));

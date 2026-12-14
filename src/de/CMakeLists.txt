@@ -41,6 +41,8 @@ add_executable(gellium-shell
 	services/apps/veilApps.c
 	services/media/veilMedia.c
 	services/system/veilSystem.c
+	services/system/veilAudioBackend.c
+	services/system/veilNetworkBackend.c
 	services/system/veilKeyboard.c
 	services/notify/veilNotifyService.c
 	services/theme/veilThemeSync.c

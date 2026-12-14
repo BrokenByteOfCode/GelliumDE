@@ -23,9 +23,11 @@ typedef struct
 	char name[CAN_OPENER_NAME_MAX];
 	char fullPath[CAN_OPENER_PATH_MAX];
 	bool isDir;
+	bool isSymlink;
 	bool isHidden;
 	bool selected;
 	uint64_t sizeBytes;
+	uint32_t mode;
 } CanOpenerEntry;
 
 typedef struct
@@ -49,6 +51,7 @@ typedef struct
 	int focusedIndex;
 	CanOpenerPlace places[VEIL_PLACES_MAX];
 	int placeCount;
+	VeilPlacesList placesList;
 } CanOpenerModel;
 
 void canOpenerModelInit(CanOpenerModel *model, CanOpenerMode mode);
@@ -62,6 +65,7 @@ void canOpenerModelToggleSelect(CanOpenerModel *model, int index, bool multiMod)
 void canOpenerModelSelectOnly(CanOpenerModel *model, int index);
 int canOpenerModelSelectedCount(const CanOpenerModel *model);
 bool canOpenerValidateSaveName(const char *name);
+bool canOpenerCreateDir(const char *parentDir, const char *name, char *outPath, size_t outSize);
 bool canOpenerBuildSavePath(const char *dirPath, const char *fileName, char *outPath, size_t outSize);
 bool canOpenerFormatFileUri(const char *absPath, char *outUri, size_t outSize);
 void canOpenerFormatSize(uint64_t bytes, bool isDir, char *outText, size_t outSize);

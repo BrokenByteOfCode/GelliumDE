@@ -43,6 +43,15 @@ static void testAnimations(void)
 
 	wmCompAnimStart(&anim, WM_COMP_ANIM_OPEN, 30.0, true);
 	check(!wmCompAnimIsActive(&anim, 30.0), "reduced motion disables open anim");
+
+	WmComp comp;
+	memset(&comp, 0, sizeof(comp));
+	comp.ghosts[0].active = true;
+	comp.ghosts[0].anchorWin = 101;
+	comp.ghosts[1].active = true;
+	comp.ghosts[1].anchorWin = 202;
+	wmCompGhostCancelForWindow(&comp, 101);
+	check(!comp.ghosts[0].active && comp.ghosts[1].active, "cancel ghost for remapped window only");
 }
 
 static void runBackendResizeCycle(Display *dpy, int screen, Window root, Window win, const WmCompBackend *backend)

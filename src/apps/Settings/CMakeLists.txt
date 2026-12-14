@@ -12,30 +12,30 @@ gellium_generate_about(
 
 add_executable(gellium-settings
 	main.c
-	veilSettings.c
-	veilSettingsIcon.c
-	veilSettingsWindow.c
-	veilSettingsDrag.c
-	veilSettingsAppearance.c
-	veilSettingsWallpaper.c
-	veilSettingsWallpaperPicker.c
-	veilSettingsLanguage.c
-	veilSettingsDockWindows.c
-	veilSettingsShortcuts.c
-	veilSettingsShortcutsInput.c
-	veilSettingsCursor.c
-	veilSettingsKeyboard.c
-	veilSettingsKeyboardData.c
-	veilSettingsKeyboardInput.c
-	veilSettingsKeyboardModals.c
-	veilSettingsDisplays.c
-	veilSettingsDisplaysInput.c
-	veilSettingsDisplayCanvas.c
-	veilSettingsDisplayMenus.c
-	veilSettingsPower.c
-	veilSettingsAbout.c
-	veilSettingsAboutText.c
-	veilSettingsSystemInfo.c
+	window/veilSettings.c
+	window/veilSettingsIcon.c
+	window/veilSettingsWindow.c
+	window/veilSettingsDrag.c
+	system/veilSettingsSystemInfo.c
+	system/veilSettingsKeyboardData.c
+	tabs/appearance/veilSettingsAppearance.c
+	tabs/appearance/veilSettingsWallpaper.c
+	tabs/appearance/veilSettingsWallpaperPicker.c
+	tabs/appearance/veilSettingsDockWindows.c
+	tabs/appearance/veilSettingsCursor.c
+	tabs/displays/veilSettingsDisplays.c
+	tabs/displays/veilSettingsDisplaysInput.c
+	tabs/displays/veilSettingsDisplayCanvas.c
+	tabs/displays/veilSettingsDisplayMenus.c
+	tabs/keyboard/veilSettingsShortcuts.c
+	tabs/keyboard/veilSettingsShortcutsInput.c
+	tabs/keyboard/veilSettingsKeyboard.c
+	tabs/keyboard/veilSettingsKeyboardInput.c
+	tabs/keyboard/veilSettingsKeyboardModals.c
+	tabs/general/veilSettingsLanguage.c
+	tabs/general/veilSettingsPower.c
+	tabs/general/veilSettingsAbout.c
+	tabs/general/veilSettingsAboutText.c
 )
 target_compile_definitions(gellium-settings PRIVATE
 	GELLIUM_LANGUAGE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/gellium/language"
@@ -47,6 +47,12 @@ target_compile_definitions(gellium-settings PRIVATE
 )
 target_include_directories(gellium-settings PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${CMAKE_CURRENT_SOURCE_DIR}/window"
+	"${CMAKE_CURRENT_SOURCE_DIR}/system"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/appearance"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/displays"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/keyboard"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/general"
 	"${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(gellium-settings PRIVATE

@@ -3,7 +3,7 @@
 
 #include "fileManagerAutocomplete.h"
 #include "fileManagerCore.h"
-#include "fileManagerIcons.h"
+#include "fileManagerInfo.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "state/veilState.h"
@@ -45,23 +45,11 @@ typedef enum
 {
 	FM_HOVER_NONE = 0,
 	FM_HOVER_NAV,
-	FM_HOVER_BACK,
-	FM_HOVER_FWD,
-	FM_HOVER_UP,
 	FM_HOVER_FAV,
 	FM_HOVER_FILTER_BTN,
-	FM_HOVER_NEW_FOLDER,
-	FM_HOVER_RENAME,
-	FM_HOVER_COPY,
-	FM_HOVER_CUT,
-	FM_HOVER_PASTE,
-	FM_HOVER_DELETE,
-	FM_HOVER_VIEW_LIST,
-	FM_HOVER_VIEW_GRID,
 	FM_HOVER_SORT_NAME,
 	FM_HOVER_SORT_SIZE,
 	FM_HOVER_SORT_DATE,
-	FM_HOVER_HIDDEN,
 	FM_HOVER_PROMPT_OK,
 	FM_HOVER_PROMPT_CANCEL
 } FmHoverControl;
@@ -100,7 +88,6 @@ typedef struct
 	VeilSpring promptSlide;
 	VeilSpring filterSlide;
 	VeilSpring viewModeAnim;
-	VeilSpring hiddenSwitchAnim;
 	VeilSpring dirTransition;
 
 	FmHoverControl hoverControl;
@@ -119,35 +106,46 @@ typedef struct
 	char previewPath[FM_PATH_MAX];
 	char statusMessage[192];
 	bool statusIsError;
+
+	VeilUiMenu contextMenu;
+	VeilUiRibbon ribbon;
+	bool inspectorVisible;
+	int hoveredInspectorAction;
+	char contextTargetPath[FM_PATH_MAX];
+	bool contextTargetIsDir;
+	Time lastEventTime;
+	bool needsRedraw;
+	struct
+	{
+		bool open;
+		bool scanning;
+		int hoveredBtn;
+		int hoveredPermCell;
+		uint32_t draftPermBits;
+		bool permDirty;
+		char permFeedback[128];
+		bool permFeedbackError;
+		FmItemInfo info;
+		FmInfoScanSession session;
+	} infoModal;
 } FmApp;
 
 typedef struct
 {
 	bool mobile;
+	double ribbonH;
 	bool showDateCol;
 	bool showSizeCol;
 	double sidebarW;
 	double headerH;
-	double toolbarH;
 	double footerH;
 	int gridCols;
 	double gridCellW;
 
 	VeilRect navBtn;
-	VeilRect backBtn;
-	VeilRect fwdBtn;
-	VeilRect upBtn;
 	VeilRect pathRect;
 	VeilRect favBtn;
 	VeilRect filterBtn;
-
-	VeilRect newFolderBtn;
-	VeilRect renameBtn;
-	VeilRect copyBtn;
-	VeilRect cutBtn;
-	VeilRect pasteBtn;
-	VeilRect deleteBtn;
-	VeilRect viewToggleRect;
 
 	VeilRect filterBarRect;
 	VeilRect promptBarRect;
@@ -169,6 +167,9 @@ typedef struct
 FmLayout fmComputeLayout(const FmApp *app);
 void fmUpdatePreview(FmApp *app);
 void fmRender(VeilState *state, FmApp *app);
+void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
+void fmRenderInspector(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
+void fmRenderAutocomplete(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
 void fmEnsureVisible(FmApp *app, int visibleIdx, bool reducedMotion);
 double fmTotalContentHeight(const FmApp *app, const FmLayout *lay);
 int fmHitTestEntry(const FmApp *app, const FmLayout *lay, double mx, double my);
@@ -187,5 +188,26 @@ void fmConfirmPrompt(VeilState *state, FmApp *app);
 void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my);
 void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, double mx, double my, double nowSec);
 void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev);
+void fmSetStatus(FmApp *app, const char *msg, bool isError);
+void fmRequestRedraw(FmApp *app);
+bool fmHasActiveTooltip(const FmApp *app);
+void fmOpenContextMenuAt(VeilState *state, FmApp *app, double mx, double my, bool fromKeyboard);
+void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time evTime);
+bool fmOpenTerminalInDir(const VeilState *state, const char *dirPath);
+
+void fmInfoModalOpenForSelection(VeilState *state, FmApp *app);
+void fmInfoModalOpenForPath(VeilState *state, FmApp *app, const char *path);
+void fmInfoModalClose(FmApp *app);
+bool fmInfoModalPoll(FmApp *app);
+bool fmInfoModalUpdateHover(VeilState *state, FmApp *app, double mx, double my);
+bool fmInfoModalHandleClick(VeilState *state, FmApp *app, double mx, double my, Time evTime);
+bool fmInfoModalHandleKey(VeilState *state, FmApp *app, KeySym sym, Time evTime);
+void fmRenderInfoModal(VeilCanvas *c, const VeilTokens *t, const FmApp *app, double w, double h);
+
+void fmRibbonInit(FmApp *app);
+void fmRibbonSync(const VeilState *state, FmApp *app);
+void fmRibbonExecuteAction(VeilState *state, FmApp *app, int actionId, Time evTime);
+int fmBuildInspectorActions(const FmApp *app, VeilUiInspectorAction *out, int maxCount);
+void fmExecuteInspectorAction(VeilState *state, FmApp *app, int actionId, Time evTime);
 
 #endif

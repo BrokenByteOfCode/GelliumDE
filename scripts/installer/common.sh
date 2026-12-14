@@ -13,6 +13,7 @@ installer_detect_platform()
 			if [[ -r /etc/os-release ]]; then
 				. /etc/os-release
 				DISTRO_ID="${ID:-linux}"
+				DISTRO_ID_LIKE="${ID_LIKE:-}"
 				DISTRO_NAME="${PRETTY_NAME:-Linux}"
 			fi
 			;;

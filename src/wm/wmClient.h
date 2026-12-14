@@ -17,6 +17,7 @@ void wmClientUnmanageAll(WmState *state, bool isRestart);
 void wmClientSyncDecoration(WmState *state, WmClient *client);
 
 void wmClientFocus(WmState *state, WmClient *client);
+void wmClientUpdateButtonGrabs(WmState *state, Window win, bool isActive);
 void wmClientRestack(WmState *state);
 void wmClientRaise(WmState *state, Window clientWin);
 void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHints);

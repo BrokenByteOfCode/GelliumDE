@@ -116,6 +116,7 @@ void wmCompSyncWindowTextures(WmComp *comp)
 						w->texHandle = tex;
 						w->pixmapDirty = false;
 						w->damaged = false;
+						w->pixmapRetries = 0;
 					}
 					else
 					{
@@ -126,6 +127,11 @@ void wmCompSyncWindowTextures(WmComp *comp)
 				{
 					XFreePixmap(comp->display, pix);
 				}
+			}
+			if (w->texHandle == NULL && w->pixmapRetries < 12)
+			{
+				w->pixmapRetries++;
+				comp->needsRedraw = true;
 			}
 		}
 		else if (w->damaged)

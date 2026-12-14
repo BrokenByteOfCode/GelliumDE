@@ -133,6 +133,9 @@ void wmEwmhInit(WmState *state)
 	a->netWmSyncRequest = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST", False);
 	a->netWmSyncRequestCounter = XInternAtom(dpy, "_NET_WM_SYNC_REQUEST_COUNTER", False);
 	a->gelliumSavedRect = XInternAtom(dpy, "_GELLIUM_SAVED_RECT", False);
+	a->gelliumRibbonSupported = XInternAtom(dpy, "_GELLIUM_RIBBON_SUPPORTED", False);
+	a->gelliumRibbonStrip = XInternAtom(dpy, "_GELLIUM_RIBBON_STRIP", False);
+	a->gelliumRibbonEvent = XInternAtom(dpy, "_GELLIUM_RIBBON_EVENT", False);
 
 	XSetWindowAttributes attrs;
 	memset(&attrs, 0, sizeof(attrs));
@@ -180,7 +183,8 @@ void wmEwmhInit(WmState *state)
 		a->netCloseWindow,
 		a->netMoveresizeWindow,
 		a->netWmMoveresize,
-		a->netWmSyncRequest
+		a->netWmSyncRequest,
+		a->gelliumRibbonSupported
 	};
 	XChangeProperty(dpy, state->root, a->netSupported, XA_ATOM, 32, PropModeReplace, (const unsigned char *)supported, (int)(sizeof(supported) / sizeof(supported[0])));
 
@@ -637,6 +641,7 @@ void wmEwmhReadClientProperties(WmState *state, WmClient *client)
 			client->maximized = true;
 		}
 	}
+	wmEwmhReadRibbon(state, client);
 }
 
 void wmEwmhSendConfigureNotify(WmState *state, const WmClient *client)
@@ -684,5 +689,111 @@ void wmEwmhSendProtocol(WmState *state, Window win, Atom protocol)
 	ev.format = 32;
 	ev.data.l[0] = (long)protocol;
 	ev.data.l[1] = CurrentTime;
+	XSendEvent(state->display, win, False, NoEventMask, (XEvent *)&ev);
+}
+
+bool wmEwmhReadRibbon(WmState *state, WmClient *client)
+{
+	if (!state || !client || client->client == None)
+	{
+		return false;
+	}
+	bool prevHasRibbon = client->hasRibbon;
+	Atom actualType = None;
+	int actualFormat = 0;
+	unsigned long itemCount = 0;
+	unsigned long bytesAfter = 0;
+	unsigned char *data = NULL;
+	bool ok = false;
+
+	if (XGetWindowProperty(
+			state->display,
+			client->client,
+			state->atoms.gelliumRibbonStrip,
+			0,
+			1024,
+			False,
+			AnyPropertyType,
+			&actualType,
+			&actualFormat,
+			&itemCount,
+			&bytesAfter,
+			&data
+		) == Success && data != NULL)
+	{
+		if (actualFormat == 8 && itemCount > 0)
+		{
+			VeilUiRibbon parsed;
+			if (veilUiRibbonDeserializeStrip(&parsed, (const char *)data, (size_t)itemCount))
+			{
+				if (prevHasRibbon)
+				{
+					int prevTab = client->ribbon.activeTab;
+					bool prevCollapsed = client->ribbon.collapsed;
+					parsed.hoveredKind = client->ribbon.hoveredKind;
+					parsed.hoveredIndex = client->ribbon.hoveredIndex;
+					parsed.expandAnim = client->ribbon.expandAnim;
+					parsed.tabIndicatorX = client->ribbon.tabIndicatorX;
+					parsed.tabIndicatorW = client->ribbon.tabIndicatorW;
+					parsed.tabIndicatorInit = client->ribbon.tabIndicatorInit;
+					parsed.tabContentAnim = client->ribbon.tabContentAnim;
+					parsed.tabSwitchDir = client->ribbon.tabSwitchDir;
+					if (parsed.hoveredKind == VEIL_RIBBON_HIT_QUICK &&
+						(parsed.hoveredIndex < 0 || parsed.hoveredIndex >= parsed.quickCount))
+					{
+						parsed.hoveredKind = VEIL_RIBBON_HIT_NONE;
+						parsed.hoveredIndex = -1;
+					}
+					if (parsed.hoveredKind == VEIL_RIBBON_HIT_TAB &&
+						(parsed.hoveredIndex < 0 || parsed.hoveredIndex >= parsed.tabCount))
+					{
+						parsed.hoveredKind = VEIL_RIBBON_HIT_NONE;
+						parsed.hoveredIndex = -1;
+					}
+					client->ribbon = parsed;
+					if (parsed.activeTab != prevTab)
+					{
+						veilUiRibbonSetActiveTab(&client->ribbon, parsed.activeTab, state->config.reducedMotion);
+					}
+					if (parsed.collapsed != prevCollapsed)
+					{
+						veilUiRibbonSetCollapsed(&client->ribbon, parsed.collapsed, state->config.reducedMotion);
+					}
+				}
+				else
+				{
+					client->ribbon = parsed;
+				}
+				veilUiRibbonSyncStripAnimTargets(
+					&client->ribbon,
+					(double)client->w,
+					(double)wmFrameTitleHeight(client),
+					3.0 * 34.0 + 4.0,
+					state->config.reducedMotion
+				);
+				ok = true;
+			}
+		}
+		XFree(data);
+	}
+
+	client->hasRibbon = ok;
+	return prevHasRibbon != client->hasRibbon;
+}
+
+void wmEwmhSendRibbonEvent(WmState *state, Window win, long kind, long value)
+{
+	if (!state || win == None)
+	{
+		return;
+	}
+	XClientMessageEvent ev;
+	memset(&ev, 0, sizeof(ev));
+	ev.type = ClientMessage;
+	ev.window = win;
+	ev.message_type = state->atoms.gelliumRibbonEvent;
+	ev.format = 32;
+	ev.data.l[0] = kind;
+	ev.data.l[1] = value;
 	XSendEvent(state->display, win, False, NoEventMask, (XEvent *)&ev);
 }

@@ -386,7 +386,7 @@ bool veilControlHandleEvent(VeilState *state, const XEvent *ev)
 			else if (pendingQuickAction == 1 && mx >= 26.0 + quickW && mx <= CONTROL_W - 16.0)
 			{
 				veilControlClose(state);
-				veilPowerSuspendNow();
+				veilPowerSuspendNow(state->config.suspendCommand);
 			}
 		}
 		if (gDraggingVol)
@@ -623,11 +623,11 @@ bool veilControlHandleEvent(VeilState *state, const XEvent *ev)
 						}
 						else if (clicked == POWER_ARM_REBOOT)
 						{
-							veilExecSpawnDetached("systemctl reboot");
+							veilPowerRebootNow(state->config.rebootCommand);
 						}
 						else if (clicked == POWER_ARM_OFF)
 						{
-							veilExecSpawnDetached("systemctl poweroff");
+							veilPowerPoweroffNow(state->config.poweroffCommand);
 						}
 					}
 					else

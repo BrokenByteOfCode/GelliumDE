@@ -1,6 +1,7 @@
 #include "fileManagerInternal.h"
 #include "services/x11/veilX11.h"
 #include "ui/x11/veilUiInputX11.h"
+#include "ui/x11/veilUiRibbonX11.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
@@ -15,17 +16,45 @@ void fmSyncInputs(VeilState *state, FmApp *app)
 	veilInputSetFocus(&app->promptInput, app->focus == FM_FOCUS_PROMPT && app->promptKind != FM_PROMPT_DELETE, nowSec, state->config.reducedMotion);
 }
 
+void fmRequestRedraw(FmApp *app)
+{
+	if (app != NULL)
+	{
+		app->needsRedraw = true;
+	}
+}
+
+bool fmHasActiveTooltip(const FmApp *app)
+{
+	if (app == NULL || app->contextMenu.open || app->infoModal.open)
+	{
+		return false;
+	}
+	if (app->hoveredPlaceRemove >= 0)
+	{
+		return true;
+	}
+	if (veilUiRibbonHoveredTooltip(&app->ribbon) != NULL)
+	{
+		return true;
+	}
+	return app->hoverControl == FM_HOVER_FAV ||
+		app->hoverControl == FM_HOVER_FILTER_BTN ||
+		app->hoverControl == FM_HOVER_NAV;
+}
+
 void fmNavigateToDir(VeilState *state, FmApp *app, const char *path, bool pushHistory)
 {
 	if (!fmModelLoadDir(&app->model, path, pushHistory))
 	{
 		snprintf(app->statusMessage, sizeof(app->statusMessage), corbanI18nGetCurrent("Cannot open folder: %s"), path);
 		app->statusIsError = true;
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	app->statusMessage[0] = '\0';
 	app->statusIsError = false;
+	veilUiMenuClose(&app->contextMenu, state->config.reducedMotion);
 	veilInputSetText(&app->pathInput, app->model.currentDir);
 	fmAutocompleteClose(&app->autocomplete);
 	veilScrollSetBounds(&app->scroll, 0.0);
@@ -39,7 +68,7 @@ void fmNavigateToDir(VeilState *state, FmApp *app, const char *path, bool pushHi
 		app->dirTransition.target = 1.0;
 	}
 	fmUpdatePreview(app);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 void fmWindowInit(VeilState *state, FmApp *app)
@@ -51,10 +80,16 @@ void fmWindowInit(VeilState *state, FmApp *app)
 	app->hoveredPlaceRemove = -1;
 	app->hoveredRow = -1;
 	app->hoveredAcRow = -1;
+	app->hoveredInspectorAction = -1;
+	app->inspectorVisible = true;
 	app->lastClickIdx = -1;
 	app->lastCursor = VEIL_CURSOR_DEFAULT;
 
 	fmAutocompleteInit(&app->autocomplete);
+	veilUiMenuInit(&app->contextMenu);
+	fmRibbonInit(app);
+	fmRibbonSync(state, app);
+	fmInfoSessionInit(&app->infoModal.session);
 	veilScrollInit(&app->scroll, 0.22);
 	veilSpringInit(&app->mobilePlacesSlide, 0.0, 460.0, 44.0);
 	veilSpringInit(&app->previewSlide, 0.0, 420.0, 40.0);
@@ -62,7 +97,6 @@ void fmWindowInit(VeilState *state, FmApp *app)
 	veilSpringInit(&app->promptSlide, 0.0, 460.0, 42.0);
 	veilSpringInit(&app->filterSlide, 0.0, 460.0, 42.0);
 	veilSpringInit(&app->viewModeAnim, 0.0, 480.0, 44.0);
-	veilSpringInit(&app->hiddenSwitchAnim, app->model.showHidden ? 1.0 : 0.0, 480.0, 44.0);
 	veilSpringInit(&app->dirTransition, 1.0, 380.0, 38.0);
 
 	veilInputInit(&app->pathInput, VEIL_INPUT_STYLE_FIELD, corbanI18nGetCurrent("/path/to/folder"));
@@ -123,7 +157,13 @@ void fmWindowInit(VeilState *state, FmApp *app)
 		app->running = false;
 		return;
 	}
+	XClassHint fmClassHint;
+	fmClassHint.res_name = (char *)"gellium-file-manager";
+	fmClassHint.res_class = (char *)"gellium-file-manager";
+	XSetClassHint(state->display, app->win, &fmClassHint);
 	fmSetWindowIcon(state->display, app->win, state->tokens.accent);
+	fmRibbonSync(state, app);
+	veilUiRibbonX11Sync(state->display, state->root, app->win, &app->ribbon);
 
 	app->wmDelete = XInternAtom(state->display, "WM_DELETE_WINDOW", False);
 	app->wmSyncRequest = XInternAtom(state->display, "_NET_WM_SYNC_REQUEST", False);
@@ -184,6 +224,7 @@ void fmWindowInit(VeilState *state, FmApp *app)
 
 void fmWindowDestroy(VeilState *state, FmApp *app)
 {
+	fmInfoSessionStop(&app->infoModal.session);
 	if (app->previewImg != NULL)
 	{
 		veilImageDestroy(app->previewImg);
@@ -216,23 +257,25 @@ bool fmWindowUpdate(VeilState *state, FmApp *app, double dt)
 	double nowSec = veilAnimNowSec();
 
 	app->mobilePlacesSlide.target = app->mobileShowPlaces ? 1.0 : 0.0;
-	app->previewSlide.target = (fmModelFocusedEntry(&app->model) != NULL && app->winW >= 720) ? 1.0 : 0.0;
 	app->autocompleteSlide.target = (app->focus == FM_FOCUS_PATH && app->autocomplete.open && app->autocomplete.count > 0) ? 1.0 : 0.0;
 	app->promptSlide.target = (app->promptKind != FM_PROMPT_NONE) ? 1.0 : 0.0;
 	app->filterSlide.target = app->filterVisible ? 1.0 : 0.0;
 	app->viewModeAnim.target = (app->model.viewMode == FM_VIEW_GRID) ? 1.0 : 0.0;
-	app->hiddenSwitchAnim.target = app->model.showHidden ? 1.0 : 0.0;
 	app->dirTransition.target = 1.0;
 
 	bool active = veilScrollUpdate(&app->scroll, dt, reduced);
 	active |= veilSpringStep(&app->mobilePlacesSlide, dt, reduced);
-	active |= veilSpringStep(&app->previewSlide, dt, reduced);
 	active |= veilSpringStep(&app->autocompleteSlide, dt, reduced);
 	active |= veilSpringStep(&app->promptSlide, dt, reduced);
 	active |= veilSpringStep(&app->filterSlide, dt, reduced);
 	active |= veilSpringStep(&app->viewModeAnim, dt, reduced);
-	active |= veilSpringStep(&app->hiddenSwitchAnim, dt, reduced);
 	active |= veilSpringStep(&app->dirTransition, dt, reduced);
+	active |= veilUiMenuUpdate(&app->contextMenu, dt, reduced);
+	if (!app->ribbon.wmManagedStrip)
+	{
+		veilUiRibbonSyncStripAnimTargets(&app->ribbon, (double)app->winW, VEIL_RIBBON_STRIP_H, 0.0, reduced);
+	}
+	active |= veilUiRibbonUpdate(&app->ribbon, dt, reduced);
 	active |= veilInputUpdate(&app->pathInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->filterInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->promptInput, dt, reduced, nowSec);
@@ -276,6 +319,25 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 	switch (ev->type)
 	{
 		case ClientMessage:
+		{
+			int rEvKind = 0;
+			int rEvVal = 0;
+			if (veilUiRibbonX11HandleClientMessage(&app->ribbon, state->display, &ev->xclient, state->config.reducedMotion, &rEvKind, &rEvVal))
+			{
+				if (rEvKind == VEIL_RIBBON_EV_QUICK && rEvVal > 0)
+				{
+					fmRibbonExecuteAction(state, app, rEvVal, CurrentTime);
+				}
+				else if (rEvKind == VEIL_RIBBON_EV_TAB || rEvKind == VEIL_RIBBON_EV_COLLAPSE)
+				{
+					FmLayout lay = fmComputeLayout(app);
+					double maxScroll = fmTotalContentHeight(app, &lay) - lay.listRect.h;
+					veilScrollSetBounds(&app->scroll, maxScroll > 0.0 ? maxScroll : 0.0);
+					veilUiRibbonX11Sync(state->display, state->root, app->win, &app->ribbon);
+				}
+				fmRequestRedraw(app);
+				break;
+			}
 			if ((Atom)ev->xclient.data.l[0] == app->wmDelete)
 			{
 				app->running = false;
@@ -286,10 +348,11 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 				XSyncIntsToValue(&app->pendingSyncVal, (unsigned int)ev->xclient.data.l[2], (int)ev->xclient.data.l[3]);
 			}
 			break;
+		}
 		case Expose:
 			if (ev->xexpose.count == 0)
 			{
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			break;
 		case ConfigureNotify:
@@ -325,15 +388,13 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 					FmLayout lay = fmComputeLayout(app);
 					double maxScroll = fmTotalContentHeight(app, &lay) - lay.listRect.h;
 					veilScrollSetBounds(&app->scroll, maxScroll > 0.0 ? maxScroll : 0.0);
-					fmRender(state, app);
+					fmRequestRedraw(app);
 				}
 			}
 			if (app->pendingSync && app->syncCounter != None)
 			{
-				if (!sizeChanged)
-				{
-					fmRender(state, app);
-				}
+				fmRender(state, app);
+				app->needsRedraw = false;
 				XSyncSetCounter(state->display, app->syncCounter, app->pendingSyncVal);
 				XFlush(state->display);
 				app->pendingSync = false;
@@ -342,28 +403,60 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 		}
 		case MotionNotify:
 		{
-			double mx = (double)ev->xmotion.x / s;
-			double my = (double)ev->xmotion.y / s;
+			XEvent latest = *ev;
+			while (XCheckTypedWindowEvent(state->display, app->win, MotionNotify, &latest))
+			{
+			}
+			double mx = (double)latest.xmotion.x / s;
+			double my = (double)latest.xmotion.y / s;
 			FmLayout lay = fmComputeLayout(app);
 			if (app->pathInput.dragging)
 			{
 				veilInputMouseMove(&app->pathInput, lay.pathRect, mx, my);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			else if (app->filterInput.dragging)
 			{
 				veilInputMouseMove(&app->filterInput, lay.filterBarRect, mx, my);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			else if (app->promptInput.dragging)
 			{
 				veilInputMouseMove(&app->promptInput, lay.promptInputRect, mx, my);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			else
 			{
+				FmHoverControl prevControl = app->hoverControl;
+				int prevPlace = app->hoveredPlace;
+				int prevPlaceRemove = app->hoveredPlaceRemove;
+				int prevRow = app->hoveredRow;
+				int prevAcRow = app->hoveredAcRow;
+				int prevMenuHover = app->contextMenu.hoveredIndex;
+				int prevInfoHover = app->infoModal.hoveredBtn;
+				int prevInspectorAction = app->hoveredInspectorAction;
+				VeilUiRibbonHitKind prevRibbonKind = app->ribbon.hoveredKind;
+				int prevRibbonIdx = app->ribbon.hoveredIndex;
+				bool hadTooltip = fmHasActiveTooltip(app);
+
 				fmUpdateHoverAndCursor(state, app, mx, my);
-				fmRender(state, app);
+
+				bool hoverChanged = (app->hoverControl != prevControl) ||
+					(app->hoveredPlace != prevPlace) ||
+					(app->hoveredPlaceRemove != prevPlaceRemove) ||
+					(app->hoveredRow != prevRow) ||
+					(app->hoveredAcRow != prevAcRow) ||
+					(app->contextMenu.hoveredIndex != prevMenuHover) ||
+					(app->infoModal.hoveredBtn != prevInfoHover) ||
+					(app->hoveredInspectorAction != prevInspectorAction) ||
+					(app->ribbon.hoveredKind != prevRibbonKind) ||
+					(app->ribbon.hoveredIndex != prevRibbonIdx) ||
+					hadTooltip ||
+					fmHasActiveTooltip(app);
+				if (hoverChanged)
+				{
+					fmRequestRedraw(app);
+				}
 			}
 			break;
 		}
@@ -373,15 +466,23 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 			app->hoveredPlaceRemove = -1;
 			app->hoveredRow = -1;
 			app->hoveredAcRow = -1;
-			fmRender(state, app);
+			app->hoveredInspectorAction = -1;
+			app->ribbon.hoveredKind = VEIL_RIBBON_HIT_NONE;
+			app->ribbon.hoveredIndex = -1;
+			app->infoModal.hoveredBtn = 0;
+			fmRequestRedraw(app);
 			break;
 		case ButtonPress:
 		{
 			double mx = (double)ev->xbutton.x / s;
 			double my = (double)ev->xbutton.y / s;
-			fmUpdateHoverAndCursor(state, app, mx, my);
+			app->lastEventTime = ev->xbutton.time;
 			if (ev->xbutton.button == Button4 || ev->xbutton.button == Button5)
 			{
+				if (app->contextMenu.open)
+				{
+					veilUiMenuClose(&app->contextMenu, state->config.reducedMotion);
+				}
 				FmLayout lay = fmComputeLayout(app);
 				double maxScroll = fmTotalContentHeight(app, &lay) - lay.listRect.h;
 				veilScrollSetBounds(&app->scroll, maxScroll > 0.0 ? maxScroll : 0.0);
@@ -391,23 +492,49 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 				{
 					veilScrollUpdate(&app->scroll, 0.0, true);
 				}
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			else if (ev->xbutton.button == Button1)
 			{
+				fmUpdateHoverAndCursor(state, app, mx, my);
 				fmHandleLeftClick(state, app, &ev->xbutton, mx, my, nowSec);
+			}
+			else if (ev->xbutton.button == Button3)
+			{
+				if (app->infoModal.open)
+				{
+					fmInfoModalClose(app);
+					break;
+				}
+				if (app->contextMenu.open)
+				{
+					int actionId = -1;
+					VeilUiMenuMouseResult res = veilUiMenuHandleMouseDown(&app->contextMenu, mx, my, state->config.reducedMotion, &actionId);
+					if (res == VEIL_MENU_MOUSE_OUTSIDE_DISMISSED)
+					{
+						fmOpenContextMenuAt(state, app, mx, my, false);
+					}
+					else
+					{
+						fmRequestRedraw(app);
+					}
+				}
+				else
+				{
+					fmOpenContextMenuAt(state, app, mx, my, false);
+				}
 			}
 			else if (ev->xbutton.button == 8 && fmModelGoBack(&app->model))
 			{
 				veilInputSetText(&app->pathInput, app->model.currentDir);
 				fmUpdatePreview(app);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			else if (ev->xbutton.button == 9 && fmModelGoForward(&app->model))
 			{
 				veilInputSetText(&app->pathInput, app->model.currentDir);
 				fmUpdatePreview(app);
-				fmRender(state, app);
+				fmRequestRedraw(app);
 			}
 			break;
 		}

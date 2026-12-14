@@ -83,6 +83,7 @@ typedef struct
 	bool isPerfHud;
 	bool isDock;
 	bool isLocator;
+	int pixmapRetries;
 	bool hasDamageRect;
 	int dmgX0;
 	int dmgY0;
@@ -242,6 +243,9 @@ struct WmComp
 	Atom atomGtkFrameExtents;
 	Atom atomWindowTypeTooltip;
 	Atom atomWindowTypeDropdown;
+	Atom atomWindowTypeCombo;
+	Atom atomWindowTypeMenu;
+	Atom atomWindowTypeDnd;
 	Atom atomCompPerf;
 	Atom atomBlurRect;
 
@@ -295,6 +299,7 @@ void wmCompGhostSpawn(
 	double nowSec
 );
 void wmCompGhostClearAll(WmComp *comp);
+void wmCompGhostCancelForWindow(WmComp *comp, Window win);
 bool wmCompGhostPruneAndCheckActive(WmComp *comp, double nowSec);
 int wmCompBuildDrawList(
 	const WmState *state,

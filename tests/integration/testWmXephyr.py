@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import ctypes
 import os
 import select
@@ -11,7 +12,16 @@ import tempfile
 import time
 from PIL import Image
 
-BUILD_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath("build")
+def parse_args():
+	parser = argparse.ArgumentParser()
+	parser.add_argument("build_dir", nargs="?", default=os.path.abspath("build"))
+	parser.add_argument("--suite", choices=["all", "windows", "geometry", "lifecycle"], default="all")
+	return parser.parse_args()
+
+
+ARGS = parse_args()
+BUILD_DIR = ARGS.build_dir
+SUITE = ARGS.suite
 SCREENSHOT_DIR = os.environ.get("GELLIUM_TEST_SCREENSHOT_DIR", "")
 
 
@@ -436,278 +446,281 @@ def main():
 		send_client_message(dpy, root, win_right, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 1040, 80, 460, 320])
 		time.sleep(0.15)
 
-		stack_low = libx11.XCreateSimpleWindow(dpy, root, 1450, 480, 100, 100, 0, 0, 0x245080)
-		stack_high = libx11.XCreateSimpleWindow(dpy, root, 1450, 480, 100, 100, 0, 0, 0x70B030)
-		for win in (stack_low, stack_high):
-			motif = (ctypes.c_ulong * 5)(2, 0, 0, 0, 0)
-			libx11.XChangeProperty(dpy, win, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif, 5)
-		libx11.XMapWindow(dpy, stack_low)
-		libx11.XMapWindow(dpy, stack_high)
-		libx11.XFlush(dpy)
-		assert wait_until(lambda: stack_low in get_prop_longs(dpy, root, "_NET_CLIENT_LIST") and stack_high in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), \
-			"overlapping stack test windows were not managed"
-		for win in (stack_low, stack_high):
-			send_client_message(dpy, root, win, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 1450, 480, 100, 100])
-		send_client_message(dpy, root, stack_high, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x30, 0xB0, 0x70)), \
-			f"focused top window was not composited above its sibling: pixel={get_root_pixel(dpy, root, 1475, 505)} " \
-			f"active={get_prop_longs(dpy, root, '_NET_ACTIVE_WINDOW')} rects={get_client_abs_rect(dpy, root, stack_low)}/{get_client_abs_rect(dpy, root, stack_high)} " \
-			f"stack positions={get_root_window_order(dpy, root).index(stack_low)}/{get_root_window_order(dpy, root).index(stack_high)}"
-		libx11.XRaiseWindow(dpy, stack_low)
-		libx11.XFlush(dpy)
-		assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x80, 0x50, 0x24)), \
-			f"client XRaiseWindow request was ignored: {get_root_pixel(dpy, root, 1475, 505)}"
-		send_client_message(dpy, root, stack_low, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x80, 0x50, 0x24)), \
-			f"restacked window did not appear above its sibling: {get_root_pixel(dpy, root, 1475, 505)}"
-		libx11.XDestroyWindow(dpy, stack_low)
-		libx11.XDestroyWindow(dpy, stack_high)
-		libx11.XFlush(dpy)
-
-		if SCREENSHOT_DIR:
-			os.makedirs(SCREENSHOT_DIR, exist_ok=True)
-			capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_dark.png"))
-
-		ctl_bin = os.path.join(BUILD_DIR, "gellium-ctl")
-		status_out = subprocess.run([ctl_bin, "status"], env=env, capture_output=True, text=True, check=True).stdout
-		assert "GelliumDE Status" in status_out and "gellium-wm" in status_out and "native (gellium-wm)" in status_out, \
-			f"unexpected status output: {status_out!r}"
-		mons_out = subprocess.run([ctl_bin, "monitors"], env=env, capture_output=True, text=True, check=True).stdout
-		assert "MonLeft" in mons_out and "MonRight" in mons_out, f"unexpected monitors output: {mons_out!r}"
-		wins_out = subprocess.run([ctl_bin, "windows"], env=env, capture_output=True, text=True, check=True).stdout
-		assert "Gellium Editor" in wins_out and "Right Display Window" in wins_out, f"unexpected windows output: {wins_out!r}"
-		bad_res = subprocess.run([ctl_bin, "not-a-real-cmd"], env=env, capture_output=True, text=True)
-		assert bad_res.returncode == 1 and "ERR:" in bad_res.stderr, f"expected ERR on unknown command: {bad_res.returncode} {bad_res.stderr!r}"
-		subprocess.run([ctl_bin, "launcher"], env=env, check=True)
-		assert wait_until(lambda: get_root_child_by_title(dpy, root, "Locator") != 0), "locator did not open for shortcut test"
-		press_combo(dpy, ["Super_L", "c"])
-		assert wait_until(lambda: get_root_child_by_title(dpy, root, "Gellium Control") != 0), \
-			"Super+C did not open Control Center while launcher was focused"
-		subprocess.run([ctl_bin, "control"], env=env, check=True)
-
-		sw_res = subprocess.run([ctl_bin, "switcher-next"], env=env, capture_output=True, text=True, check=True).stdout
-		assert "Switcher:" in sw_res and "(2/3)" in sw_res, f"unexpected switcher output: {sw_res!r}"
-		time.sleep(0.35)
-		if SCREENSHOT_DIR:
-			capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_switcher.png"))
-		press_combo(dpy, ["Return"])
-		time.sleep(0.15)
-		assert get_prop_longs(dpy, root, "_NET_ACTIVE_WINDOW") != [win_right], "switcher Return did not activate selected window"
-
-		settings_path = os.path.join(tmp_home, ".config", "gellium", "settings.conf")
-		with open(settings_path, "w", encoding="utf-8") as f:
-			f.write("switcherAllMonitors=0\ndockAllMonitors=0\n")
-		subprocess.run([ctl_bin, "reload"], env=env, check=True)
-		time.sleep(0.25)
-		sw_filtered = subprocess.run([ctl_bin, "switcher-next"], env=env, capture_output=True, text=True, check=True).stdout
-		assert "(2/2)" in sw_filtered, f"active-display switcher filter expected 2 windows on MonLeft, got: {sw_filtered!r}"
-		subprocess.run([ctl_bin, "switcher-close"], env=env, check=True)
-		with open(settings_path, "w", encoding="utf-8") as f:
-			f.write("switcherAllMonitors=1\ndockAllMonitors=1\n")
-		subprocess.run([ctl_bin, "reload"], env=env, check=True)
-		time.sleep(0.2)
-
-		send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[1, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
-		)
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
-			f"maximize did not respect left bar strut: {get_window_parent_and_rect(dpy, root, win1)[1]}"
-		time.sleep(0.7)
-		max_img = libx11.XGetImage(dpy, root, 999, 759, 1, 1, 0xFFFFFFFF, 2)
-		assert max_img, "failed to sample maximized corner"
-		max_ximg = XImage.from_address(max_img)
-		max_px = ctypes.string_at(max_ximg.data, 4)
-		libx11.XDestroyImage(max_img)
-		assert max_px[0] == 0x30 and max_px[1] == 0x25 and max_px[2] == 0x1E, \
-			f"maximized bottom-right corner (999,759) is still rounded: {list(max_px)}"
-
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[1, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
-		)
-		assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), \
-			f"fullscreen did not fill full MonLeft: {get_client_abs_rect(dpy, root, win1)}"
-		assert get_prop_longs(dpy, win1, "_NET_FRAME_EXTENTS") == [0, 0, 0, 0], "fullscreen should hide frame extents"
-		fs_atom = atom(dpy, "_NET_WM_STATE_FULLSCREEN")
-		fs_parent, _ = get_window_parent_and_rect(dpy, root, win1)
-		assert fs_atom in get_prop_longs(dpy, fs_parent, "_NET_WM_STATE"), "fullscreen atom not mirrored on frame for compositor"
-		time.sleep(0.15)
-		fs_img = libx11.XGetImage(dpy, root, 0, 60, 4, 4, 0xFFFFFFFF, 2)
-		assert fs_img, "failed to sample fullscreen corner"
-		fs_ximg = XImage.from_address(fs_img)
-		corner_px = ctypes.string_at(fs_ximg.data, 4)
-		libx11.XDestroyImage(fs_img)
-		assert corner_px[0] == 0x30 and corner_px[1] == 0x25 and corner_px[2] == 0x1E, \
-			f"fullscreen corner (0,60) is rounded/not opaque fill color: {list(corner_px)}"
-
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[0, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
-		)
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
-		)
-		assert wait_until(lambda: get_prop_longs(dpy, win1, "_NET_FRAME_EXTENTS") == [0, 0, 30, 0]), "unfullscreen did not restore frame extents"
-
-		send_client_message(dpy, root, win1, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 200, 200, 400, 300])
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (200, 200, 400, 330)), \
-			f"_NET_MOVERESIZE_WINDOW failed: {get_window_parent_and_rect(dpy, root, win1)[1]}"
-
-		edges = [
-			("top-left", 198, 198, 168, 178, (170, 180, 430, 350)),
-			("top", 380, 178, 380, 158, (170, 160, 430, 370)),
-			("top-right", 602, 158, 632, 178, (170, 180, 460, 350)),
-			("right", 632, 340, 652, 340, (170, 180, 480, 350)),
-			("bottom-right", 652, 532, 672, 552, (170, 180, 500, 370)),
-			("bottom", 400, 552, 400, 572, (170, 180, 500, 390)),
-			("bottom-left", 168, 572, 148, 552, (150, 180, 520, 370)),
-			("left", 148, 340, 168, 340, (170, 180, 500, 370)),
-		]
-		for name, x0, y0, x1, y1, expected in edges:
-			drag_mouse(dpy, x0, y0, x1, y1, 1)
-			assert wait_until(lambda exp=expected: get_window_parent_and_rect(dpy, root, win1)[1] == exp), \
-				f"8-way edge resize {name} failed: got {get_window_parent_and_rect(dpy, root, win1)[1]} expected {expected}"
-
-		libxtst.XTestFakeMotionEvent(dpy, -1, 350, 195, 0)
-		libx11.XFlush(dpy)
-		time.sleep(0.03)
-		for _ in range(2):
-			libxtst.XTestFakeButtonEvent(dpy, 1, 1, 0)
+		if SUITE in ("all", "windows"):
+			stack_low = libx11.XCreateSimpleWindow(dpy, root, 1450, 480, 100, 100, 0, 0, 0x245080)
+			stack_high = libx11.XCreateSimpleWindow(dpy, root, 1450, 480, 100, 100, 0, 0, 0x70B030)
+			for win in (stack_low, stack_high):
+				motif = (ctypes.c_ulong * 5)(2, 0, 0, 0, 0)
+				libx11.XChangeProperty(dpy, win, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif, 5)
+			libx11.XMapWindow(dpy, stack_low)
+			libx11.XMapWindow(dpy, stack_high)
 			libx11.XFlush(dpy)
-			time.sleep(0.05)
-			libxtst.XTestFakeButtonEvent(dpy, 1, 0, 0)
+			assert wait_until(lambda: stack_low in get_prop_longs(dpy, root, "_NET_CLIENT_LIST") and stack_high in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), \
+				"overlapping stack test windows were not managed"
+			for win in (stack_low, stack_high):
+				send_client_message(dpy, root, win, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 1450, 480, 100, 100])
+			send_client_message(dpy, root, stack_high, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x30, 0xB0, 0x70)), \
+				f"focused top window was not composited above its sibling: pixel={get_root_pixel(dpy, root, 1475, 505)} " \
+				f"active={get_prop_longs(dpy, root, '_NET_ACTIVE_WINDOW')} rects={get_client_abs_rect(dpy, root, stack_low)}/{get_client_abs_rect(dpy, root, stack_high)} " \
+				f"stack positions={get_root_window_order(dpy, root).index(stack_low)}/{get_root_window_order(dpy, root).index(stack_high)}"
+			libx11.XRaiseWindow(dpy, stack_low)
 			libx11.XFlush(dpy)
-			time.sleep(0.06)
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
-			f"double-click titlebar did not maximize below bar: {get_window_parent_and_rect(dpy, root, win1)[1]}"
+			assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x80, 0x50, 0x24)), \
+				f"client XRaiseWindow request was ignored: {get_root_pixel(dpy, root, 1475, 505)}"
+			send_client_message(dpy, root, stack_low, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			assert wait_until(lambda: get_root_pixel(dpy, root, 1475, 505) == (0x80, 0x50, 0x24)), \
+				f"restacked window did not appear above its sibling: {get_root_pixel(dpy, root, 1475, 505)}"
+			libx11.XDestroyWindow(dpy, stack_low)
+			libx11.XDestroyWindow(dpy, stack_high)
+			libx11.XFlush(dpy)
 
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[1, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
-		)
-		assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), "fullscreen before monitor move failed"
-		press_combo(dpy, ["Super_L", "Shift_L", "Right"])
-		assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (1000, 0, 600, 580)), \
-			f"cross-monitor fullscreen move did not resize 1000x700 -> 600x580: {get_client_abs_rect(dpy, root, win1)}"
-		press_combo(dpy, ["Super_L", "Shift_L", "Left"])
-		assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), \
-			f"cross-monitor fullscreen return did not resize 600x580 -> 1000x700: {get_client_abs_rect(dpy, root, win1)}"
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[0, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
-		)
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
-		)
-		send_client_message(dpy, root, win1, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 60, 130, 520, 360])
-		assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (60, 160, 520, 360)), "restore after cross-monitor test failed"
+			if SCREENSHOT_DIR:
+				os.makedirs(SCREENSHOT_DIR, exist_ok=True)
+				capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_dark.png"))
 
-		send_client_message(dpy, root, win1, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
-		hidden_atom = atom(dpy, "_NET_WM_STATE_HIDDEN")
-		assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win1, "_NET_WM_STATE")), "minimize did not set HIDDEN"
-		send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		assert wait_until(lambda: hidden_atom not in get_prop_longs(dpy, win1, "_NET_WM_STATE")), "restore did not clear HIDDEN"
+			ctl_bin = os.path.join(BUILD_DIR, "gellium-ctl")
+			status_out = subprocess.run([ctl_bin, "status"], env=env, capture_output=True, text=True, check=True).stdout
+			assert "GelliumDE Status" in status_out and "gellium-wm" in status_out and "native (gellium-wm)" in status_out, \
+				f"unexpected status output: {status_out!r}"
+			mons_out = subprocess.run([ctl_bin, "monitors"], env=env, capture_output=True, text=True, check=True).stdout
+			assert "MonLeft" in mons_out and "MonRight" in mons_out, f"unexpected monitors output: {mons_out!r}"
+			wins_out = subprocess.run([ctl_bin, "windows"], env=env, capture_output=True, text=True, check=True).stdout
+			assert "Gellium Editor" in wins_out and "Right Display Window" in wins_out, f"unexpected windows output: {wins_out!r}"
+			bad_res = subprocess.run([ctl_bin, "not-a-real-cmd"], env=env, capture_output=True, text=True)
+			assert bad_res.returncode == 1 and "ERR:" in bad_res.stderr, f"expected ERR on unknown command: {bad_res.returncode} {bad_res.stderr!r}"
+			subprocess.run([ctl_bin, "launcher"], env=env, check=True)
+			assert wait_until(lambda: get_root_child_by_title(dpy, root, "Locator") != 0), "locator did not open for shortcut test"
+			press_combo(dpy, ["Super_L", "c"])
+			assert wait_until(lambda: get_root_child_by_title(dpy, root, "Gellium Control") != 0), \
+				"Super+C did not open Control Center while launcher was focused"
+			subprocess.run([ctl_bin, "control"], env=env, check=True)
 
-		send_client_message(dpy, root, win_csd, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
-		assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "CSD minimize failed"
-		assert win_csd in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), "CSD window unmanaged on minimize"
-		send_client_message(dpy, root, win_csd, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		assert wait_until(lambda: hidden_atom not in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "CSD restore failed"
+			sw_res = subprocess.run([ctl_bin, "switcher-next"], env=env, capture_output=True, text=True, check=True).stdout
+			assert "Switcher:" in sw_res and "(2/3)" in sw_res, f"unexpected switcher output: {sw_res!r}"
+			time.sleep(0.35)
+			if SCREENSHOT_DIR:
+				capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_switcher.png"))
+			press_combo(dpy, ["Return"])
+			time.sleep(0.15)
+			assert get_prop_longs(dpy, root, "_NET_ACTIVE_WINDOW") != [win_right], "switcher Return did not activate selected window"
 
-		motif_off = (ctypes.c_ulong * 5)(2, 0, 0, 0, 0)
-		libx11.XChangeProperty(dpy, win_right, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif_off, 5)
-		libx11.XFlush(dpy)
-		assert wait_until(lambda: get_prop_longs(dpy, win_right, "_NET_FRAME_EXTENTS") == [0, 0, 0, 0]), "dynamic _MOTIF_WM_HINTS disable frame failed"
-		assert get_window_parent_and_rect(dpy, root, win_right)[0] == root, "dynamic CSD window not unparented to root"
-		motif_on = (ctypes.c_ulong * 5)(2, 0, 1, 0, 0)
-		libx11.XChangeProperty(dpy, win_right, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif_on, 5)
-		libx11.XFlush(dpy)
-		assert wait_until(lambda: get_prop_longs(dpy, win_right, "_NET_FRAME_EXTENTS") == [0, 0, 30, 0]), "dynamic _MOTIF_WM_HINTS re-enable frame failed"
-		assert get_window_parent_and_rect(dpy, root, win_right)[0] != root, "dynamic SSD window not reparented into frame"
+			settings_path = os.path.join(tmp_home, ".config", "gellium", "settings.conf")
+			with open(settings_path, "w", encoding="utf-8") as f:
+				f.write("switcherAllMonitors=0\ndockAllMonitors=0\n")
+			subprocess.run([ctl_bin, "reload"], env=env, check=True)
+			time.sleep(0.25)
+			sw_filtered = subprocess.run([ctl_bin, "switcher-next"], env=env, capture_output=True, text=True, check=True).stdout
+			assert "(2/2)" in sw_filtered, f"active-display switcher filter expected 2 windows on MonLeft, got: {sw_filtered!r}"
+			subprocess.run([ctl_bin, "switcher-close"], env=env, check=True)
+			with open(settings_path, "w", encoding="utf-8") as f:
+				f.write("switcherAllMonitors=1\ndockAllMonitors=1\n")
+			subprocess.run([ctl_bin, "reload"], env=env, check=True)
+			time.sleep(0.2)
 
-		send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
-		time.sleep(0.15)
-		_, rect_ocean = get_window_parent_and_rect(dpy, root, win1)
-		ocean_img = libx11.XGetImage(dpy, root, rect_ocean[0] + 24, rect_ocean[1] + 10, 1, 1, 0xFFFFFFFF, 2)
-		assert ocean_img, "failed to sample Ocean titlebar pixel"
-		ocean_px = list(ctypes.string_at(XImage.from_address(ocean_img).data, 4))
-		libx11.XDestroyImage(ocean_img)
+		if SUITE in ("all", "geometry"):
+			send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[1, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
+			)
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
+				f"maximize did not respect left bar strut: {get_window_parent_and_rect(dpy, root, win1)[1]}"
+			time.sleep(0.7)
+			max_img = libx11.XGetImage(dpy, root, 999, 759, 1, 1, 0xFFFFFFFF, 2)
+			assert max_img, "failed to sample maximized corner"
+			max_ximg = XImage.from_address(max_img)
+			max_px = ctypes.string_at(max_ximg.data, 4)
+			libx11.XDestroyImage(max_img)
+			assert max_px[0] == 0x30 and max_px[1] == 0x25 and max_px[2] == 0x1E, \
+				f"maximized bottom-right corner (999,759) is still rounded: {list(max_px)}"
 
-		settings_path = os.path.join(tmp_home, ".config", "gellium", "settings.conf")
-		with open(settings_path, "w", encoding="utf-8") as f:
-			f.write("themeMode=dark\naccentId=4\n")
-		os.kill(wm.pid, signal.SIGUSR2)
-		subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
-		time.sleep(0.45)
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[1, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
+			)
+			assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), \
+				f"fullscreen did not fill full MonLeft: {get_client_abs_rect(dpy, root, win1)}"
+			assert get_prop_longs(dpy, win1, "_NET_FRAME_EXTENTS") == [0, 0, 0, 0], "fullscreen should hide frame extents"
+			fs_atom = atom(dpy, "_NET_WM_STATE_FULLSCREEN")
+			fs_parent, _ = get_window_parent_and_rect(dpy, root, win1)
+			assert fs_atom in get_prop_longs(dpy, fs_parent, "_NET_WM_STATE"), "fullscreen atom not mirrored on frame for compositor"
+			time.sleep(0.15)
+			fs_img = libx11.XGetImage(dpy, root, 0, 60, 4, 4, 0xFFFFFFFF, 2)
+			assert fs_img, "failed to sample fullscreen corner"
+			fs_ximg = XImage.from_address(fs_img)
+			corner_px = ctypes.string_at(fs_ximg.data, 4)
+			libx11.XDestroyImage(fs_img)
+			assert corner_px[0] == 0x30 and corner_px[1] == 0x25 and corner_px[2] == 0x1E, \
+				f"fullscreen corner (0,60) is rounded/not opaque fill color: {list(corner_px)}"
 
-		crimson_img = libx11.XGetImage(dpy, root, rect_ocean[0] + 24, rect_ocean[1] + 10, 1, 1, 0xFFFFFFFF, 2)
-		assert crimson_img, "failed to sample Crimson titlebar pixel"
-		crimson_px = list(ctypes.string_at(XImage.from_address(crimson_img).data, 4))
-		libx11.XDestroyImage(crimson_img)
-		assert crimson_px[2] > ocean_px[2] + 30 and ocean_px[0] > crimson_px[0] + 30, \
-			f"titlebar did not follow accent color (Ocean BGR={ocean_px[:3]}, Crimson BGR={crimson_px[:3]})"
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[0, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
+			)
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
+			)
+			assert wait_until(lambda: get_prop_longs(dpy, win1, "_NET_FRAME_EXTENTS") == [0, 0, 30, 0]), "unfullscreen did not restore frame extents"
 
-		if SCREENSHOT_DIR:
-			capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_crimson.png"))
+			send_client_message(dpy, root, win1, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 200, 200, 400, 300])
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (200, 200, 400, 330)), \
+				f"_NET_MOVERESIZE_WINDOW failed: {get_window_parent_and_rect(dpy, root, win1)[1]}"
 
-		with open(settings_path, "w", encoding="utf-8") as f:
-			f.write("themeMode=light\naccentId=2\n")
-		os.kill(wm.pid, signal.SIGUSR2)
-		subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
-		time.sleep(0.55)
+			edges = [
+				("top-left", 198, 198, 168, 178, (170, 180, 430, 350)),
+				("top", 380, 178, 380, 158, (170, 160, 430, 370)),
+				("top-right", 602, 158, 632, 178, (170, 180, 460, 350)),
+				("right", 632, 340, 652, 340, (170, 180, 480, 350)),
+				("bottom-right", 652, 532, 672, 552, (170, 180, 500, 370)),
+				("bottom", 400, 552, 400, 572, (170, 180, 500, 390)),
+				("bottom-left", 168, 572, 148, 552, (150, 180, 520, 370)),
+				("left", 148, 340, 168, 340, (170, 180, 500, 370)),
+			]
+			for name, x0, y0, x1, y1, expected in edges:
+				drag_mouse(dpy, x0, y0, x1, y1, 1)
+				assert wait_until(lambda exp=expected: get_window_parent_and_rect(dpy, root, win1)[1] == exp), \
+					f"8-way edge resize {name} failed: got {get_window_parent_and_rect(dpy, root, win1)[1]} expected {expected}"
 
-		if SCREENSHOT_DIR:
-			capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_light.png"))
+			libxtst.XTestFakeMotionEvent(dpy, -1, 350, 195, 0)
+			libx11.XFlush(dpy)
+			time.sleep(0.03)
+			for _ in range(2):
+				libxtst.XTestFakeButtonEvent(dpy, 1, 1, 0)
+				libx11.XFlush(dpy)
+				time.sleep(0.05)
+				libxtst.XTestFakeButtonEvent(dpy, 1, 0, 0)
+				libx11.XFlush(dpy)
+				time.sleep(0.06)
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
+				f"double-click titlebar did not maximize below bar: {get_window_parent_and_rect(dpy, root, win1)[1]}"
 
-		rect_before = get_window_parent_and_rect(dpy, root, win1)[1]
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[1, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
-		)
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
-			f"maximize before restart failed: {get_window_parent_and_rect(dpy, root, win1)[1]}"
-		send_client_message(dpy, root, win_csd, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
-		assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "minimize win_csd before restart failed"
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[1, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
+			)
+			assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), "fullscreen before monitor move failed"
+			press_combo(dpy, ["Super_L", "Shift_L", "Right"])
+			assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (1000, 0, 600, 580)), \
+				f"cross-monitor fullscreen move did not resize 1000x700 -> 600x580: {get_client_abs_rect(dpy, root, win1)}"
+			press_combo(dpy, ["Super_L", "Shift_L", "Left"])
+			assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (0, 60, 1000, 700)), \
+				f"cross-monitor fullscreen return did not resize 600x580 -> 1000x700: {get_client_abs_rect(dpy, root, win1)}"
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[0, atom(dpy, "_NET_WM_STATE_FULLSCREEN"), 0, 1, 0]
+			)
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
+			)
+			send_client_message(dpy, root, win1, atom(dpy, "_NET_MOVERESIZE_WINDOW"), [(1 << 8) | (1 << 9) | (1 << 10) | (1 << 11), 60, 130, 520, 360])
+			assert wait_until(lambda: get_client_abs_rect(dpy, root, win1) == (60, 160, 520, 360)), "restore after cross-monitor test failed"
 
-		subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "restart"], env=env, check=True)
-		time.sleep(0.55)
-		assert wait_until(lambda: win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win1 lost after full DE restart"
-		assert wait_until(lambda: win_csd in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "minimized CSD window lost after full DE restart"
-		assert wait_until(lambda: win_right in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win_right lost after full DE restart"
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
-			f"maximized win1 ignored panel workarea after restart: {get_window_parent_and_rect(dpy, root, win1)[1]}"
-		maximized_atoms = get_prop_longs(dpy, win1, "_NET_WM_STATE")
-		assert atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ") in maximized_atoms and atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT") in maximized_atoms, \
-			"maximized state lost after restart"
-		send_client_message(
-			dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
-			[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
-		)
-		assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == rect_before), \
-			f"restore geometry lost after restart: got {get_window_parent_and_rect(dpy, root, win1)[1]} expected {rect_before}"
-		assert hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE"), "minimized CSD state lost after restart"
-		assert wait_until(lambda: len(get_prop_longs(dpy, root, "_NET_WORKAREA")) >= 4 and get_prop_longs(dpy, root, "_NET_WORKAREA")[1] >= 92), \
-			f"top bar workarea lost after full DE restart"
+		if SUITE in ("all", "lifecycle"):
+			send_client_message(dpy, root, win1, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
+			hidden_atom = atom(dpy, "_NET_WM_STATE_HIDDEN")
+			assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win1, "_NET_WM_STATE")), "minimize did not set HIDDEN"
+			send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			assert wait_until(lambda: hidden_atom not in get_prop_longs(dpy, win1, "_NET_WM_STATE")), "restore did not clear HIDDEN"
 
-		subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonLeft"], check=True)
-		subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonRight"], check=True)
-		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonLeft", "800/200x760/190+600+0", "default"], check=True)
-		subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonRight", "600/160x620/150+0+140", "none"], check=True)
-		subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
-		time.sleep(0.35)
-		assert wait_until(lambda: wm.poll() is None and win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), "WM crashed after monitor rearrangement"
+			send_client_message(dpy, root, win_csd, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
+			assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "CSD minimize failed"
+			assert win_csd in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), "CSD window unmanaged on minimize"
+			send_client_message(dpy, root, win_csd, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			assert wait_until(lambda: hidden_atom not in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "CSD restore failed"
 
-		libx11.XDestroyWindow(dpy, win_right)
-		libx11.XDestroyWindow(dpy, win_csd)
-		libx11.XDestroyWindow(dpy, win1)
-		libx11.XFlush(dpy)
-		assert wait_until(lambda: win1 not in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), "destroyed window still in _NET_CLIENT_LIST"
+			motif_off = (ctypes.c_ulong * 5)(2, 0, 0, 0, 0)
+			libx11.XChangeProperty(dpy, win_right, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif_off, 5)
+			libx11.XFlush(dpy)
+			assert wait_until(lambda: get_prop_longs(dpy, win_right, "_NET_FRAME_EXTENTS") == [0, 0, 0, 0]), "dynamic _MOTIF_WM_HINTS disable frame failed"
+			assert get_window_parent_and_rect(dpy, root, win_right)[0] == root, "dynamic CSD window not unparented to root"
+			motif_on = (ctypes.c_ulong * 5)(2, 0, 1, 0, 0)
+			libx11.XChangeProperty(dpy, win_right, atom(dpy, "_MOTIF_WM_HINTS"), atom(dpy, "_MOTIF_WM_HINTS"), 32, 0, motif_on, 5)
+			libx11.XFlush(dpy)
+			assert wait_until(lambda: get_prop_longs(dpy, win_right, "_NET_FRAME_EXTENTS") == [0, 0, 30, 0]), "dynamic _MOTIF_WM_HINTS re-enable frame failed"
+			assert get_window_parent_and_rect(dpy, root, win_right)[0] != root, "dynamic SSD window not reparented into frame"
 
-		print("wm_xephyr_integration: all tests passed")
+			send_client_message(dpy, root, win1, atom(dpy, "_NET_ACTIVE_WINDOW"), [2, 0, 0, 0, 0])
+			time.sleep(0.15)
+			_, rect_ocean = get_window_parent_and_rect(dpy, root, win1)
+			ocean_img = libx11.XGetImage(dpy, root, rect_ocean[0] + 24, rect_ocean[1] + 10, 1, 1, 0xFFFFFFFF, 2)
+			assert ocean_img, "failed to sample Ocean titlebar pixel"
+			ocean_px = list(ctypes.string_at(XImage.from_address(ocean_img).data, 4))
+			libx11.XDestroyImage(ocean_img)
+
+			settings_path = os.path.join(tmp_home, ".config", "gellium", "settings.conf")
+			with open(settings_path, "w", encoding="utf-8") as f:
+				f.write("themeMode=dark\naccentId=4\n")
+			os.kill(wm.pid, signal.SIGUSR2)
+			subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
+			time.sleep(0.45)
+
+			crimson_img = libx11.XGetImage(dpy, root, rect_ocean[0] + 24, rect_ocean[1] + 10, 1, 1, 0xFFFFFFFF, 2)
+			assert crimson_img, "failed to sample Crimson titlebar pixel"
+			crimson_px = list(ctypes.string_at(XImage.from_address(crimson_img).data, 4))
+			libx11.XDestroyImage(crimson_img)
+			assert crimson_px[2] > ocean_px[2] + 30 and ocean_px[0] > crimson_px[0] + 30, \
+				f"titlebar did not follow accent color (Ocean BGR={ocean_px[:3]}, Crimson BGR={crimson_px[:3]})"
+
+			if SCREENSHOT_DIR:
+				capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_crimson.png"))
+
+			with open(settings_path, "w", encoding="utf-8") as f:
+				f.write("themeMode=light\naccentId=2\n")
+			os.kill(wm.pid, signal.SIGUSR2)
+			subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
+			time.sleep(0.55)
+
+			if SCREENSHOT_DIR:
+				capture_png(dpy, root, os.path.join(SCREENSHOT_DIR, "wm_light.png"))
+
+			rect_before = get_window_parent_and_rect(dpy, root, win1)[1]
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[1, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
+			)
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
+				f"maximize before restart failed: {get_window_parent_and_rect(dpy, root, win1)[1]}"
+			send_client_message(dpy, root, win_csd, atom(dpy, "WM_CHANGE_STATE"), [3, 0, 0, 0, 0])
+			assert wait_until(lambda: hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE")), "minimize win_csd before restart failed"
+
+			subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "restart"], env=env, check=True)
+			time.sleep(0.55)
+			assert wait_until(lambda: win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win1 lost after full DE restart"
+			assert wait_until(lambda: win_csd in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "minimized CSD window lost after full DE restart"
+			assert wait_until(lambda: win_right in get_prop_longs(dpy, root, "_NET_CLIENT_LIST"), timeout=4.0), "win_right lost after full DE restart"
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == (0, 92, 1000, 668)), \
+				f"maximized win1 ignored panel workarea after restart: {get_window_parent_and_rect(dpy, root, win1)[1]}"
+			maximized_atoms = get_prop_longs(dpy, win1, "_NET_WM_STATE")
+			assert atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ") in maximized_atoms and atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT") in maximized_atoms, \
+				"maximized state lost after restart"
+			send_client_message(
+				dpy, root, win1, atom(dpy, "_NET_WM_STATE"),
+				[0, atom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ"), atom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT"), 1, 0]
+			)
+			assert wait_until(lambda: get_window_parent_and_rect(dpy, root, win1)[1] == rect_before), \
+				f"restore geometry lost after restart: got {get_window_parent_and_rect(dpy, root, win1)[1]} expected {rect_before}"
+			assert hidden_atom in get_prop_longs(dpy, win_csd, "_NET_WM_STATE"), "minimized CSD state lost after restart"
+			assert wait_until(lambda: len(get_prop_longs(dpy, root, "_NET_WORKAREA")) >= 4 and get_prop_longs(dpy, root, "_NET_WORKAREA")[1] >= 92), \
+				f"top bar workarea lost after full DE restart"
+
+			subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonLeft"], check=True)
+			subprocess.run(["xrandr", "--display", testDisplay, "--delmonitor", "MonRight"], check=True)
+			subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonLeft", "800/200x760/190+600+0", "default"], check=True)
+			subprocess.run(["xrandr", "--display", testDisplay, "--setmonitor", "MonRight", "600/160x620/150+0+140", "none"], check=True)
+			subprocess.run([os.path.join(BUILD_DIR, "gellium-ctl"), "reload"], env=env, check=False)
+			time.sleep(0.35)
+			assert wait_until(lambda: wm.poll() is None and win1 in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), "WM crashed after monitor rearrangement"
+
+			libx11.XDestroyWindow(dpy, win_right)
+			libx11.XDestroyWindow(dpy, win_csd)
+			libx11.XDestroyWindow(dpy, win1)
+			libx11.XFlush(dpy)
+			assert wait_until(lambda: win1 not in get_prop_longs(dpy, root, "_NET_CLIENT_LIST")), "destroyed window still in _NET_CLIENT_LIST"
+
+		print(f"wm_xephyr_integration ({SUITE}): all tests passed")
 		return 0
 	finally:
 		if dpy:

@@ -5,7 +5,9 @@
 
 void veilExecSpawnDetached(const char *command);
 void veilExecSpawnArgv(char *const argv[]);
+bool veilExecFindInPath(const char *name, char *pathOut, int pathSize);
 bool veilExecRunCapture(const char *command, char *output, int outputSize);
+bool veilExecRunArgvCapture(char *const argv[], char *output, int outputSize);
 int veilIpcCreateServer(char *socketPathOut, int pathSize);
 bool veilIpcReadCommand(int serverFd, char *cmdOut, int cmdSize);
 int veilIpcAcceptCommand(int serverFd, char *cmdOut, int cmdSize);

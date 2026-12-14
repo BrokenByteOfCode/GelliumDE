@@ -5,6 +5,7 @@ add_executable(test_wm_layout
 target_include_directories(test_wm_layout PRIVATE
 	"${CMAKE_SOURCE_DIR}/src"
 	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
 	${X11_INCLUDE_DIRS}
 )
 target_compile_options(test_wm_layout PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
@@ -16,6 +17,19 @@ add_executable(test_config
 target_link_libraries(test_config PRIVATE corban_base)
 target_compile_options(test_config PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME config_tokens_anim COMMAND test_config)
+
+add_executable(test_system_backends
+	unit/testSystemBackends.c
+	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioBackend.c"
+	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilNetworkBackend.c"
+)
+target_include_directories(test_system_backends PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/de"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(test_system_backends PRIVATE corban_base)
+target_compile_options(test_system_backends PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME system_backends COMMAND test_system_backends)
 
 add_executable(test_display
 	unit/testDisplay.c
@@ -75,6 +89,7 @@ add_executable(test_snap_preview
 target_include_directories(test_snap_preview PRIVATE
 	"${CMAKE_SOURCE_DIR}/src"
 	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
 	${X11_INCLUDE_DIRS}
 	${XFIXES_INCLUDE_DIRS}
 )
@@ -89,10 +104,11 @@ add_test(NAME snap_preview COMMAND test_snap_preview)
 
 add_executable(test_canopener
 	unit/testCanOpener.c
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
 )
 target_include_directories(test_canopener PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
 	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_canopener PRIVATE
@@ -103,26 +119,45 @@ add_test(NAME canopener_core COMMAND test_canopener)
 
 add_executable(test_file_manager
 	unit/testFileManager.c
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerCore.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerOps.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerAutocomplete.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerIcons.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerOps.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerAutocomplete.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerInfo.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
 )
 target_include_directories(test_file_manager PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager"
+	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core"
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
 	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_file_manager PRIVATE
-	corban_canvas
+	corban
+	pthread
 )
 target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME file_manager_core COMMAND test_file_manager)
 
 add_test(
-	NAME wm_xephyr_integration
-	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}"
+	NAME wm_xephyr_windows
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite windows
+)
+
+add_test(
+	NAME wm_xephyr_geometry
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite geometry
+)
+
+add_test(
+	NAME wm_xephyr_lifecycle
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite lifecycle
+)
+
+add_custom_target(
+	check
+	COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure --parallel
+	WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 
 add_test(

@@ -19,10 +19,18 @@ typedef struct
 	size_t capacity;
 } CorbanCatalog;
 
-struct CorbanI18n
+#define CORBAN_I18N_MAX_LAYERS 8
+
+typedef struct
 {
 	CorbanCatalog language;
 	CorbanCatalog fallback;
+} CorbanLayer;
+
+struct CorbanI18n
+{
+	CorbanLayer layers[CORBAN_I18N_MAX_LAYERS];
+	size_t layerCount;
 };
 
 static const CorbanI18n *gCurrentTranslations;
@@ -303,37 +311,136 @@ CorbanI18n *corbanI18nCreate(void)
 	return calloc(1, sizeof(CorbanI18n));
 }
 
+static void corbanI18nClearLayers(CorbanI18n *translations)
+{
+	for (size_t i = 0; i < translations->layerCount; i++)
+	{
+		corbanCatalogClear(&translations->layers[i].language);
+		corbanCatalogClear(&translations->layers[i].fallback);
+	}
+	translations->layerCount = 0;
+}
+
+static bool loadLayerPair(CorbanLayer *layer, const char *languagePath, const char *fallbackPath)
+{
+	*layer = (CorbanLayer){0};
+	bool langOk = false;
+	bool fbOk = false;
+	if (languagePath != NULL && languagePath[0] != '\0')
+	{
+		langOk = corbanCatalogLoad(&layer->language, languagePath);
+	}
+	if (fallbackPath != NULL && fallbackPath[0] != '\0')
+	{
+		if (languagePath != NULL && strcmp(languagePath, fallbackPath) == 0)
+		{
+			fbOk = langOk;
+		}
+		else
+		{
+			fbOk = corbanCatalogLoad(&layer->fallback, fallbackPath);
+		}
+	}
+	if (!langOk && !fbOk)
+	{
+		corbanCatalogClear(&layer->language);
+		corbanCatalogClear(&layer->fallback);
+		return false;
+	}
+	return true;
+}
+
 void corbanI18nDestroy(CorbanI18n *translations)
 {
 	if (translations == NULL)
 		return;
 	if (gCurrentTranslations == translations)
 		gCurrentTranslations = NULL;
-	corbanCatalogClear(&translations->language);
-	corbanCatalogClear(&translations->fallback);
+	corbanI18nClearLayers(translations);
 	free(translations);
 }
 
 bool corbanI18nLoad(CorbanI18n *translations, const char *languagePath,
 		    const char *fallbackPath)
 {
-	if (translations == NULL || languagePath == NULL ||
-	    fallbackPath == NULL)
+	if (translations == NULL)
 		return false;
-	CorbanCatalog language = {0};
-	CorbanCatalog fallback = {0};
-	if (!corbanCatalogLoad(&language, languagePath) ||
-	    !corbanCatalogLoad(&fallback, fallbackPath))
+	corbanI18nClearLayers(translations);
+	if (!loadLayerPair(&translations->layers[0], languagePath, fallbackPath))
 	{
-		corbanCatalogClear(&language);
-		corbanCatalogClear(&fallback);
 		return false;
 	}
-	corbanCatalogClear(&translations->language);
-	corbanCatalogClear(&translations->fallback);
-	translations->language = language;
-	translations->fallback = fallback;
+	translations->layerCount = 1;
 	return true;
+}
+
+bool corbanI18nAddLayer(CorbanI18n *translations, const char *languagePath,
+			const char *fallbackPath)
+{
+	if (translations == NULL || translations->layerCount >= CORBAN_I18N_MAX_LAYERS)
+	{
+		return false;
+	}
+	if (!loadLayerPair(&translations->layers[translations->layerCount], languagePath, fallbackPath))
+	{
+		return false;
+	}
+	translations->layerCount++;
+	return true;
+}
+
+bool corbanI18nPrependLayer(CorbanI18n *translations, const char *languagePath,
+			    const char *fallbackPath)
+{
+	if (translations == NULL || translations->layerCount >= CORBAN_I18N_MAX_LAYERS)
+	{
+		return false;
+	}
+	CorbanLayer layer;
+	if (!loadLayerPair(&layer, languagePath, fallbackPath))
+	{
+		return false;
+	}
+	for (size_t i = translations->layerCount; i > 0; i--)
+	{
+		translations->layers[i] = translations->layers[i - 1];
+	}
+	translations->layers[0] = layer;
+	translations->layerCount++;
+	return true;
+}
+
+bool corbanI18nLoadApp(CorbanI18n *translations, const char *appLangDir,
+		       const char *languageName, const char *deLangDir)
+{
+	if (translations == NULL)
+	{
+		return false;
+	}
+	corbanI18nClearLayers(translations);
+	const char *lang = (languageName != NULL && languageName[0] != '\0') ? languageName : "english";
+	bool anyLoaded = false;
+	char langPath[1024];
+	char fbPath[1024];
+	if (appLangDir != NULL && appLangDir[0] != '\0')
+	{
+		snprintf(langPath, sizeof(langPath), "%s/%s.toml", appLangDir, lang);
+		snprintf(fbPath, sizeof(fbPath), "%s/english.toml", appLangDir);
+		if (corbanI18nAddLayer(translations, langPath, fbPath))
+		{
+			anyLoaded = true;
+		}
+	}
+	if (deLangDir != NULL && deLangDir[0] != '\0')
+	{
+		snprintf(langPath, sizeof(langPath), "%s/%s.toml", deLangDir, lang);
+		snprintf(fbPath, sizeof(fbPath), "%s/english.toml", deLangDir);
+		if (corbanI18nAddLayer(translations, langPath, fbPath))
+		{
+			anyLoaded = true;
+		}
+	}
+	return anyLoaded;
 }
 
 static void warnMissingTranslation(const char *key)
@@ -371,57 +478,75 @@ static void warnMissingTranslation(const char *key)
 	fprintf(stderr, "i18n: missing translation for \"%s\"\n", key);
 }
 
+static const char *lookupCatalog(const CorbanCatalog *cat, const char *stringKey, const char *key)
+{
+	if (stringKey != NULL)
+	{
+		for (size_t index = 0; index < cat->count; index++)
+		{
+			if (strcmp(cat->entries[index].key, stringKey) == 0)
+			{
+				return cat->entries[index].value;
+			}
+		}
+	}
+	for (size_t index = 0; index < cat->count; index++)
+	{
+		if (strcmp(cat->entries[index].key, key) == 0)
+		{
+			return cat->entries[index].value;
+		}
+	}
+	return NULL;
+}
+
 const char *corbanI18nGet(const CorbanI18n *translations, const char *key,
 			  const char *fallbackValue)
 {
 	if (key == NULL)
+	{
 		return fallbackValue == NULL ? "" : fallbackValue;
-	if (translations != NULL)
+	}
+	if (translations != NULL && translations->layerCount > 0)
 	{
 		char stringKey[1024];
 		int keyLength = snprintf(stringKey, sizeof(stringKey), "strings.%s", key);
-		if (keyLength > 0 && (size_t)keyLength < sizeof(stringKey))
+		const char *sk = (keyLength > 0 && (size_t)keyLength < sizeof(stringKey)) ? stringKey : NULL;
+
+		bool hasAnyLang = false;
+		bool hasAnyCatalog = false;
+		for (size_t i = 0; i < translations->layerCount; i++)
 		{
-			for (size_t index = 0; index < translations->language.count; index++)
+			const CorbanCatalog *lang = &translations->layers[i].language;
+			if (lang->count > 0)
 			{
-				if (strcmp(translations->language.entries[index].key, stringKey) == 0)
-					return translations->language.entries[index].value;
+				hasAnyLang = true;
+				hasAnyCatalog = true;
 			}
-			for (size_t index = 0; index < translations->fallback.count; index++)
+			const char *hit = lookupCatalog(lang, sk, key);
+			if (hit != NULL)
 			{
-				if (strcmp(translations->fallback.entries[index].key, stringKey) == 0)
-				{
-					if (translations->language.count > 0)
-					{
-						warnMissingTranslation(key);
-					}
-					return translations->fallback.entries[index].value;
-				}
+				return hit;
 			}
 		}
-		for (size_t index = 0; index < translations->language.count;
-		     index++)
+		for (size_t i = 0; i < translations->layerCount; i++)
 		{
-			if (strcmp(translations->language.entries[index].key,
-				   key) == 0)
-				return translations->language.entries[index]
-				    .value;
-		}
-		for (size_t index = 0; index < translations->fallback.count;
-		     index++)
-		{
-			if (strcmp(translations->fallback.entries[index].key,
-				   key) == 0)
+			const CorbanCatalog *fb = &translations->layers[i].fallback;
+			if (fb->count > 0)
 			{
-				if (translations->language.count > 0)
+				hasAnyCatalog = true;
+			}
+			const char *hit = lookupCatalog(fb, sk, key);
+			if (hit != NULL)
+			{
+				if (hasAnyLang)
 				{
 					warnMissingTranslation(key);
 				}
-				return translations->fallback.entries[index]
-				    .value;
+				return hit;
 			}
 		}
-		if (translations->language.count > 0 || translations->fallback.count > 0)
+		if (hasAnyCatalog)
 		{
 			warnMissingTranslation(key);
 		}

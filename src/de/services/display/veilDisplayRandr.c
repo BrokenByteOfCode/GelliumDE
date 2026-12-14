@@ -337,19 +337,20 @@ void veilDisplayQuery(VeilState *state, VeilDisplayPlan *plan)
 
 static bool saveDisplayScript(const VeilDisplayPlan *plan)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
-	{
-		return false;
-	}
-
 	char dirPath[VEIL_PATH_MAX];
-	snprintf(dirPath, sizeof(dirPath), "%s/.config/gellium", home);
+	veilConfigGetDir(dirPath, (int)sizeof(dirPath));
+	char *slash = strrchr(dirPath, '/');
+	if (slash != NULL && slash != dirPath)
+	{
+		*slash = '\0';
+		mkdir(dirPath, 0755);
+		*slash = '/';
+	}
 	mkdir(dirPath, 0755);
 
 	char finalPath[VEIL_PATH_MAX];
 	char tmpPath[VEIL_PATH_MAX + 16];
-	snprintf(finalPath, sizeof(finalPath), "%s/.config/gellium/displays.sh", home);
+	snprintf(finalPath, sizeof(finalPath), "%.460s/displays.sh", dirPath);
 	snprintf(tmpPath, sizeof(tmpPath), "%s.tmp", finalPath);
 
 	FILE *f = fopen(tmpPath, "w");
@@ -358,7 +359,7 @@ static bool saveDisplayScript(const VeilDisplayPlan *plan)
 		return false;
 	}
 
-	fprintf(f, "#!/usr/bin/env bash\n");
+	fprintf(f, "#!/bin/sh\n");
 	fprintf(f, "exec xrandr");
 	for (int i = 0; i < plan->outputCount; i++)
 	{

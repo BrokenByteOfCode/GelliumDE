@@ -53,6 +53,7 @@ static void testConfigRoundTrip(void)
 	{
 		return;
 	}
+	unsetenv("XDG_CONFIG_HOME");
 	setenv("HOME", tmpHome, 1);
 
 	VeilConfig saved;
@@ -70,6 +71,13 @@ static void testConfigRoundTrip(void)
 	saved.screenOffMinutes = 15;
 	saved.sleepMinutes = 30;
 	snprintf(saved.shortcuts[VEIL_KEY_TERMINAL], VEIL_BIND_MAX, "Mod4 t");
+	snprintf(saved.terminalCommand, VEIL_CMD_MAX, "st");
+	snprintf(saved.poweroffCommand, VEIL_CMD_MAX, "doas poweroff");
+	snprintf(saved.rebootCommand, VEIL_CMD_MAX, "doas reboot");
+	snprintf(saved.suspendCommand, VEIL_CMD_MAX, "zzz");
+	snprintf(saved.audioBackend, VEIL_NAME_MAX, "amixer");
+	snprintf(saved.networkBackend, VEIL_NAME_MAX, "iwctl");
+	snprintf(saved.wifiToggleCommand, VEIL_CMD_MAX, "rfkill toggle wifi");
 
 	check(veilConfigSave(&saved), "veilConfigSave");
 
@@ -95,6 +103,19 @@ static void testConfigRoundTrip(void)
 	check(loaded.screenOffMinutes == 15, "loaded screenOffMinutes");
 	check(loaded.sleepMinutes == 30, "loaded sleepMinutes");
 	check(strcmp(loaded.shortcuts[VEIL_KEY_TERMINAL], "Mod4 t") == 0, "loaded custom shortcut");
+	check(strcmp(loaded.terminalCommand, "st") == 0, "loaded terminalCommand");
+	check(strcmp(loaded.poweroffCommand, "doas poweroff") == 0, "loaded poweroffCommand");
+	check(strcmp(loaded.rebootCommand, "doas reboot") == 0, "loaded rebootCommand");
+	check(strcmp(loaded.suspendCommand, "zzz") == 0, "loaded suspendCommand");
+	check(strcmp(loaded.audioBackend, "amixer") == 0, "loaded audioBackend");
+	check(strcmp(loaded.networkBackend, "iwctl") == 0, "loaded networkBackend");
+	check(strcmp(loaded.wifiToggleCommand, "rfkill toggle wifi") == 0, "loaded wifiToggleCommand");
+
+	setenv("XDG_CONFIG_HOME", "/tmp/gellium-xdg-test", 1);
+	char xdgPath[VEIL_PATH_MAX];
+	veilConfigGetPath(xdgPath, (int)sizeof(xdgPath));
+	check(strcmp(xdgPath, "/tmp/gellium-xdg-test/gellium/settings.conf") == 0, "veilConfigGetPath honors XDG_CONFIG_HOME");
+	unsetenv("XDG_CONFIG_HOME");
 
 	saved.renderMode = VEIL_RENDER_VULKAN;
 	check(saved.customShortcutCount == 0, "no default custom shortcuts");

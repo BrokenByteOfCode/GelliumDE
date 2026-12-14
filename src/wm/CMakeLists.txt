@@ -80,6 +80,7 @@ add_dependencies(gellium_wm_comp_backends comp_shaders)
 target_include_directories(gellium_wm_comp_backends PUBLIC
 	"${CMAKE_SOURCE_DIR}/src"
 	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
 	"${CMAKE_CURRENT_BINARY_DIR}"
 	${X11_INCLUDE_DIRS}
 	${XEXT_INCLUDE_DIRS}

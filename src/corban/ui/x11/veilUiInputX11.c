@@ -206,6 +206,15 @@ static void publishClipboard(Display *dpy, Window win, const char *text, int len
 	}
 }
 
+void veilInputX11SetClipboard(Display *dpy, Window win, const char *text, Time evTime)
+{
+	if (text == NULL || text[0] == '\0')
+	{
+		return;
+	}
+	publishClipboard(dpy, win, text, (int)strlen(text), evTime);
+}
+
 VeilInputAction veilInputX11HandleKeyEvent(
 	Display *dpy,
 	Window win,

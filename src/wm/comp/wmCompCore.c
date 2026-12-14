@@ -314,6 +314,25 @@ void wmCompRestackWindow(WmComp *comp, Window win, Window aboveWin)
 	wmCompMarkWindowDirty(comp, &comp->windows[insertIdx]);
 }
 
+void wmCompRaiseWindowToTop(WmComp *comp, Window win)
+{
+	int curIdx = wmCompFindWindowIndex(comp, win);
+	if (curIdx < 0)
+	{
+		return;
+	}
+	if (curIdx < comp->windowCount - 1)
+	{
+		WmCompWindow moved = comp->windows[curIdx];
+		for (int i = curIdx; i < comp->windowCount - 1; i++)
+		{
+			comp->windows[i] = comp->windows[i + 1];
+		}
+		comp->windows[comp->windowCount - 1] = moved;
+	}
+	wmCompMarkWindowDirty(comp, &comp->windows[comp->windowCount - 1]);
+}
+
 void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 {
 	if (state == NULL || state->comp == NULL || order == NULL || count <= 0)
@@ -322,7 +341,7 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 	}
 	WmComp *comp = state->comp;
 
-	WmCompWindow extracted[WM_MAX_CLIENTS + 4];
+	WmCompWindow extracted[WM_MAX_CLIENTS + 32];
 	int extCount = 0;
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -340,7 +359,7 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 	}
 
 	int insertBase = comp->windowCount;
-	while (insertBase > 0 && comp->windows[insertBase - 1].overrideRedirect && comp->windows[insertBase - 1].mapped)
+	while (insertBase > 0 && comp->windows[insertBase - 1].overrideRedirect && !comp->windows[insertBase - 1].rules.isDesktop)
 	{
 		insertBase--;
 	}
@@ -358,7 +377,7 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 	wmCompMarkFullDirty(comp);
 }
 
-int wmCompCollectOverrideRedirects(const WmState *state, Window *out, int maxOut)
+int wmCompCollectTopOverrideRedirects(const WmState *state, Window *out, int maxOut)
 {
 	if (state == NULL || state->comp == NULL || out == NULL || maxOut <= 0)
 	{
@@ -375,6 +394,17 @@ int wmCompCollectOverrideRedirects(const WmState *state, Window *out, int maxOut
 			out[n++] = w->win;
 		}
 	}
+	return n;
+}
+
+int wmCompCollectDockOverrideRedirects(const WmState *state, Window *out, int maxOut)
+{
+	if (state == NULL || state->comp == NULL || out == NULL || maxOut <= 0)
+	{
+		return 0;
+	}
+	const WmComp *comp = state->comp;
+	int n = 0;
 	for (int i = comp->windowCount - 1; i >= 0 && n < maxOut; i--)
 	{
 		const WmCompWindow *w = &comp->windows[i];
@@ -529,6 +559,9 @@ bool wmCompInit(WmState *state)
 	comp->atomGtkFrameExtents = XInternAtom(dpy, "_GTK_FRAME_EXTENTS", False);
 	comp->atomWindowTypeTooltip = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_TOOLTIP", False);
 	comp->atomWindowTypeDropdown = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", False);
+	comp->atomWindowTypeCombo = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_COMBO", False);
+	comp->atomWindowTypeMenu = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_MENU", False);
+	comp->atomWindowTypeDnd = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DND", False);
 	comp->atomCompPerf = XInternAtom(dpy, "_GELLIUM_COMP_PERF", False);
 	comp->atomBlurRect = XInternAtom(dpy, "_GELLIUM_BLUR_RECT", False);
 	comp->reducedMotion = state->config.reducedMotion;

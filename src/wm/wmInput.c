@@ -161,7 +161,8 @@ void wmInputStartMove(WmState *state, WmClient *client, int rootX, int rootY)
 			frac = 0.85;
 		}
 		wmClientSetMaximized(state, client, false);
-		WmRect unmax = { rootX - (int)(client->w * frac), rootY - WM_TITLEBAR_H / 2, client->w, client->h };
+		int titleH = wmFrameTitleHeight(client);
+		WmRect unmax = { rootX - (int)(client->w * frac), rootY - titleH / 2, client->w, client->h };
 		wmClientSetRect(state, client, unmax, false);
 	}
 	else if (client->snappedZone != WM_SNAP_NONE)
@@ -179,10 +180,11 @@ void wmInputStartMove(WmState *state, WmClient *client, int rootX, int rootY)
 		client->snappedZone = WM_SNAP_NONE;
 		if (client->hasSavedRect && client->savedRect.w > 0 && client->savedRect.h > 0)
 		{
-			int maxOffY = client->savedRect.h > 40 ? client->savedRect.h - 24 : WM_TITLEBAR_H / 2;
+			int titleH = wmFrameTitleHeight(client);
+			int maxOffY = client->savedRect.h > 40 ? client->savedRect.h - 24 : titleH / 2;
 			if (offY < 0)
 			{
-				offY = WM_TITLEBAR_H / 2;
+				offY = titleH / 2;
 			}
 			if (offY > maxOffY)
 			{

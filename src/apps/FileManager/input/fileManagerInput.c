@@ -19,7 +19,7 @@ static void handlePathFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, Key
 		{
 			veilInputSetText(&app->pathInput, completed);
 			fmAutocompleteUpdate(&app->autocomplete, app->pathInput.text, app->model.showHidden);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -33,7 +33,7 @@ static void handlePathFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, Key
 		{
 			fmAutocompleteMoveSelection(&app->autocomplete, sym == XK_Down ? 1 : -1);
 		}
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (sym == XK_Right && app->pathInput.cursor == app->pathInput.length && app->pathInput.selAnchor == app->pathInput.cursor)
@@ -59,7 +59,7 @@ static void handlePathFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, Key
 			{
 				fmAutocompleteClose(&app->autocomplete);
 			}
-			fmRender(state, app);
+			fmRequestRedraw(app);
 			return;
 		}
 	}
@@ -77,7 +77,7 @@ static void handlePathFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, Key
 			app->focus = FM_FOCUS_LIST;
 			fmSyncInputs(state, app);
 		}
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (act == VEIL_INPUT_ACTION_SUBMIT)
@@ -97,7 +97,7 @@ static void handlePathFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, Key
 	}
 
 	fmAutocompleteUpdate(&app->autocomplete, app->pathInput.text, app->model.showHidden);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 static void handleFilterFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, KeySym sym, double nowSec)
@@ -106,7 +106,7 @@ static void handleFilterFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, K
 	{
 		app->focus = FM_FOCUS_LIST;
 		fmSyncInputs(state, app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	VeilInputAction act = veilInputX11HandleKeyEvent(state->display, app->win, &app->filterInput, kev, nowSec);
@@ -118,14 +118,14 @@ static void handleFilterFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, K
 		fmModelApplyFilterAndSort(&app->model);
 		app->focus = FM_FOCUS_LIST;
 		fmSyncInputs(state, app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (act == VEIL_INPUT_ACTION_SUBMIT)
 	{
 		app->focus = FM_FOCUS_LIST;
 		fmSyncInputs(state, app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	snprintf(app->model.filterQuery, sizeof(app->model.filterQuery), "%s", app->filterInput.text);
@@ -133,7 +133,7 @@ static void handleFilterFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, K
 	app->scroll.position = 0.0;
 	app->scroll.target = 0.0;
 	fmUpdatePreview(app);
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 static void handlePromptFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, KeySym sym, double nowSec)
@@ -143,7 +143,7 @@ static void handlePromptFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, K
 		if (sym == XK_Tab || sym == XK_Left || sym == XK_Right)
 		{
 			app->deleteFocusBtn = (app->deleteFocusBtn == 0) ? 1 : 0;
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		else if (sym == XK_Return || sym == XK_KP_Enter)
 		{
@@ -173,7 +173,7 @@ static void handlePromptFocusKey(VeilState *state, FmApp *app, XKeyEvent *kev, K
 		fmConfirmPrompt(state, app);
 		return;
 	}
-	fmRender(state, app);
+	fmRequestRedraw(app);
 }
 
 void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
@@ -183,13 +183,60 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 	double nowSec = veilAnimNowSec();
 	bool ctrl = (kev.state & ControlMask) != 0;
 	bool alt = (kev.state & Mod1Mask) != 0;
+	bool shift = (kev.state & ShiftMask) != 0;
+
+	if (app->infoModal.open)
+	{
+		fmInfoModalHandleKey(state, app, sym, kev.time);
+		return;
+	}
+
+	if (app->contextMenu.open)
+	{
+		int actionId = -1;
+		bool handled = false;
+		if (sym == XK_Escape)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ESCAPE, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Up)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_UP, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Down)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_DOWN, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Home)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_HOME, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_End)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_END, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Return || sym == XK_KP_Enter)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ENTER, state->config.reducedMotion, &actionId);
+		}
+		if (actionId > 0)
+		{
+			fmExecuteContextMenuAction(state, app, actionId, kev.time);
+			return;
+		}
+		if (handled)
+		{
+			fmRequestRedraw(app);
+			return;
+		}
+	}
 
 	if (ctrl && (sym == XK_l || sym == XK_L))
 	{
 		app->focus = FM_FOCUS_PATH;
 		fmSyncInputs(state, app);
 		fmAutocompleteUpdate(&app->autocomplete, app->pathInput.text, app->model.showHidden);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_f || sym == XK_F))
@@ -197,7 +244,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		app->filterVisible = true;
 		app->focus = FM_FOCUS_FILTER;
 		fmSyncInputs(state, app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_h || sym == XK_H))
@@ -205,7 +252,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		app->model.showHidden = !app->model.showHidden;
 		fmModelApplyFilterAndSort(&app->model);
 		fmUpdatePreview(app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_d || sym == XK_D))
@@ -215,7 +262,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		{
 			snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", corbanI18nGetCurrent(added ? "Added to Places." : "Removed from Places."));
 			app->statusIsError = false;
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -223,14 +270,14 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 	{
 		fmModelRefresh(&app->model);
 		fmUpdatePreview(app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (sym == XK_F5)
 	{
 		fmModelRefresh(&app->model);
 		fmUpdatePreview(app);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
@@ -258,7 +305,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 	if (ctrl && (sym == XK_a || sym == XK_A))
 	{
 		fmModelSelectAll(&app->model);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_c || sym == XK_C))
@@ -266,7 +313,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		fmClipboardSetFromSelection(&app->model, FM_CLIP_COPY);
 		snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", corbanI18nGetCurrent("Copied to clipboard."));
 		app->statusIsError = false;
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_x || sym == XK_X))
@@ -274,7 +321,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		fmClipboardSetFromSelection(&app->model, FM_CLIP_CUT);
 		snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", corbanI18nGetCurrent("Cut to clipboard."));
 		app->statusIsError = false;
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (ctrl && (sym == XK_v || sym == XK_V))
@@ -291,7 +338,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 			snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", corbanI18nGetCurrent("Pasted items."));
 			app->statusIsError = false;
 		}
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (sym == XK_F2)
@@ -310,7 +357,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		{
 			veilInputSetText(&app->pathInput, app->model.currentDir);
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -320,7 +367,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		{
 			veilInputSetText(&app->pathInput, app->model.currentDir);
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -332,7 +379,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 			app->scroll.position = 0.0;
 			app->scroll.target = 0.0;
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -341,7 +388,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		app->focus = FM_FOCUS_PATH;
 		fmSyncInputs(state, app);
 		fmAutocompleteUpdate(&app->autocomplete, app->pathInput.text, app->model.showHidden);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 	if (sym == XK_Escape)
@@ -349,7 +396,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		if (app->mobileShowPlaces)
 		{
 			app->mobileShowPlaces = false;
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		else if (app->filterVisible)
 		{
@@ -357,13 +404,13 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 			app->model.filterQuery[0] = '\0';
 			veilInputSetText(&app->filterInput, "");
 			fmModelApplyFilterAndSort(&app->model);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		else
 		{
 			fmModelClearSelection(&app->model);
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -376,7 +423,7 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 			app->scroll.position = 0.0;
 			app->scroll.target = 0.0;
 			fmUpdatePreview(app);
-			fmRender(state, app);
+			fmRequestRedraw(app);
 		}
 		return;
 	}
@@ -414,10 +461,20 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		fmModelSelectOnly(&app->model, idx);
 		fmUpdatePreview(app);
 		fmEnsureVisible(app, idx, state->config.reducedMotion);
-		fmRender(state, app);
+		fmRequestRedraw(app);
 		return;
 	}
 
+	if (sym == XK_Menu || (sym == XK_F10 && shift))
+	{
+		fmOpenContextMenuAt(state, app, 0.0, 0.0, true);
+		return;
+	}
+	if (alt && (sym == XK_Return || sym == XK_KP_Enter))
+	{
+		fmInfoModalOpenForSelection(state, app);
+		return;
+	}
 	if (sym == XK_Return || sym == XK_KP_Enter)
 	{
 		if (app->model.focusedVisibleIndex >= 0)

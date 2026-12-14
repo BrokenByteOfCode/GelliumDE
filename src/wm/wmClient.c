@@ -148,12 +148,13 @@ void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHi
 		}
 		else if (client->decorated && !client->fullscreen)
 		{
-			bool titleWidthChanged = (client->titleTarget == NULL) || (client->w != prevW);
+			int barH = wmFrameTitleHeight(client);
+			bool titleSizeChanged = (client->titleTarget == NULL) || (client->w != prevW) || (client->frameH != barH);
 			XMoveResizeWindow(state->display, client->frame, client->x, client->y, (unsigned int)client->w, (unsigned int)client->h);
 			XMoveResizeWindow(state->display, client->client, left, top, (unsigned int)cw, (unsigned int)ch);
-			if (client->titleWin != None && titleWidthChanged)
+			if (client->titleWin != None && titleSizeChanged)
 			{
-				XMoveResizeWindow(state->display, client->titleWin, 0, 0, (unsigned int)client->w, (unsigned int)WM_TITLEBAR_H);
+				XMoveResizeWindow(state->display, client->titleWin, 0, 0, (unsigned int)client->w, (unsigned int)barH);
 				XMapWindow(state->display, client->titleWin);
 				wmFrameRender(state, client);
 			}
@@ -182,8 +183,8 @@ void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHi
 
 void wmClientRestack(WmState *state)
 {
-	Window order[WM_MAX_CLIENTS + 32];
-	int count = wmCompCollectOverrideRedirects(state, order, 24);
+	Window order[WM_MAX_CLIENTS + 48];
+	int count = wmCompCollectTopOverrideRedirects(state, order, 24);
 	int managedStart = count;
 
 	for (int i = state->clientCount - 1; i >= 0; i--)
@@ -207,6 +208,7 @@ void wmClientRestack(WmState *state)
 			order[count++] = c->client;
 		}
 	}
+	count += wmCompCollectDockOverrideRedirects(state, order + count, 16);
 
 	if (state->previewWin != None && state->snapPreview.mapped)
 	{
@@ -310,6 +312,31 @@ void wmClientRaise(WmState *state, Window clientWin)
 	wmEwmhPublishClientList(state);
 }
 
+void wmClientUpdateButtonGrabs(WmState *state, Window win, bool isActive)
+{
+	if (state == NULL || state->display == NULL || win == None)
+	{
+		return;
+	}
+	XUngrabButton(state->display, AnyButton, AnyModifier, win);
+	if (!isActive)
+	{
+		XGrabButton(state->display, AnyButton, AnyModifier, win, True, ButtonPressMask, GrabModeSync, GrabModeAsync, None, None);
+		return;
+	}
+	static const unsigned int kLockMasks[] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
+	static const unsigned int kModMasks[] = { Mod1Mask, Mod4Mask };
+	for (int m = 0; m < 2; m++)
+	{
+		for (int l = 0; l < 4; l++)
+		{
+			unsigned int mod = kModMasks[m] | kLockMasks[l];
+			XGrabButton(state->display, Button1, mod, win, True, ButtonPressMask, GrabModeAsync, GrabModeAsync, None, None);
+			XGrabButton(state->display, Button3, mod, win, True, ButtonPressMask, GrabModeAsync, GrabModeAsync, None, None);
+		}
+	}
+}
+
 void wmClientFocus(WmState *state, WmClient *client)
 {
 	Window prevActive = state->activeClient;
@@ -320,6 +347,7 @@ void wmClientFocus(WmState *state, WmClient *client)
 		wmEwmhPublishActiveWindow(state);
 		if (prevActive != None)
 		{
+			wmClientUpdateButtonGrabs(state, prevActive, false);
 			WmClient *prev = wmClientFind(state, prevActive);
 			if (prev)
 			{
@@ -331,6 +359,18 @@ void wmClientFocus(WmState *state, WmClient *client)
 
 	Window targetWin = client->client;
 	int idx = findClientIndex(state, targetWin);
+	bool alreadyTop = (idx >= 0 && idx == state->clientCount - 1);
+	if (prevActive == targetWin && alreadyTop)
+	{
+		wmClientUpdateButtonGrabs(state, targetWin, true);
+		return;
+	}
+
+	if (prevActive != None && prevActive != targetWin)
+	{
+		wmClientUpdateButtonGrabs(state, prevActive, false);
+	}
+
 	if (idx >= 0)
 	{
 		raiseClientInOrder(state, idx);
@@ -338,6 +378,7 @@ void wmClientFocus(WmState *state, WmClient *client)
 	}
 
 	state->activeClient = targetWin;
+	wmClientUpdateButtonGrabs(state, targetWin, true);
 	XSetInputFocus(state->display, targetWin, RevertToPointerRoot, CurrentTime);
 	if (client && client->supportsTakeFocus)
 	{

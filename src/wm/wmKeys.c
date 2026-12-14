@@ -8,6 +8,7 @@
 #include <X11/keysym.h>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
@@ -316,10 +317,37 @@ void wmInputGrabKeys(WmState *state)
 	}
 }
 
-static void launchTerminal(void)
+static void launchTerminal(const VeilConfig *cfg)
 {
-	const char *cmd = "for t in alacritty kitty foot wezterm ghostty xterm; do command -v $t >/dev/null 2>&1 && exec $t; done";
-	veilExecSpawnDetached(cmd);
+	if (cfg != NULL && cfg->terminalCommand[0] != '\0')
+	{
+		veilExecSpawnDetached(cfg->terminalCommand);
+		return;
+	}
+
+	const char *envTerm = getenv("TERMINAL");
+	if (envTerm != NULL && envTerm[0] != '\0')
+	{
+		veilExecSpawnDetached(envTerm);
+		return;
+	}
+
+	static const char *const kTerminals[] = {
+		"alacritty", "kitty", "wezterm", "ghostty", "st",
+		"urxvt", "rxvt", "xfce4-terminal", "konsole",
+		"gnome-terminal", "mate-terminal", "lxterminal",
+		"tilix", "terminator", "sakura", "xterm", "uxterm"
+	};
+	char termPath[256];
+	for (int i = 0; i < (int)(sizeof(kTerminals) / sizeof(kTerminals[0])); i++)
+	{
+		if (veilExecFindInPath(kTerminals[i], termPath, (int)sizeof(termPath)))
+		{
+			char *const argv[] = { termPath, NULL };
+			veilExecSpawnArgv(argv);
+			return;
+		}
+	}
 }
 
 static void executeBinding(WmState *state, const WmBinding *b)
@@ -332,7 +360,7 @@ static void executeBinding(WmState *state, const WmBinding *b)
 			veilIpcSend(b->command);
 			break;
 		case WM_ACT_TERMINAL:
-			launchTerminal();
+			launchTerminal(&state->config);
 			break;
 		case WM_ACT_SNAP:
 			if (active)

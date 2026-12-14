@@ -362,13 +362,14 @@ void fmClipboardSetFromSelection(FmModel *model, FmClipboardOp op)
 	}
 }
 
-int fmClipboardPaste(FmModel *model, int *outFailed)
+int fmClipboardPasteToDir(FmModel *model, const char *targetDir, int *outFailed)
 {
 	if (outFailed != NULL)
 	{
 		*outFailed = 0;
 	}
-	if (model == NULL || model->clipboardOp == FM_CLIP_NONE || model->clipboardCount <= 0)
+	if (model == NULL || targetDir == NULL || targetDir[0] == '\0' ||
+		model->clipboardOp == FM_CLIP_NONE || model->clipboardCount <= 0)
 	{
 		return 0;
 	}
@@ -377,7 +378,7 @@ int fmClipboardPaste(FmModel *model, int *outFailed)
 	int failed = 0;
 	for (int i = 0; i < model->clipboardCount; i++)
 	{
-		if (fmCopyOrMovePath(model->clipboardPaths[i], model->currentDir, moveOp))
+		if (fmCopyOrMovePath(model->clipboardPaths[i], targetDir, moveOp))
 		{
 			done++;
 		}
@@ -397,6 +398,35 @@ int fmClipboardPaste(FmModel *model, int *outFailed)
 	}
 	fmModelRefresh(model);
 	return done;
+}
+
+int fmClipboardPaste(FmModel *model, int *outFailed)
+{
+	if (model == NULL)
+	{
+		if (outFailed != NULL)
+		{
+			*outFailed = 0;
+		}
+		return 0;
+	}
+	return fmClipboardPasteToDir(model, model->currentDir, outFailed);
+}
+
+bool fmIsPathInClipboardCut(const FmModel *model, const char *fullPath)
+{
+	if (model == NULL || fullPath == NULL || model->clipboardOp != FM_CLIP_CUT || model->clipboardCount <= 0)
+	{
+		return false;
+	}
+	for (int i = 0; i < model->clipboardCount; i++)
+	{
+		if (strcmp(model->clipboardPaths[i], fullPath) == 0)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void fmFormatPermissions(uint32_t mode, bool isDir, bool isSymlink, char *outText, size_t outSize)

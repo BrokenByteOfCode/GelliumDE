@@ -45,6 +45,7 @@ static bool pollThemeConfigChange(VeilState *state, CanOpenerApp *app, const cha
 		VeilFont *font = veilRendererGetFont(state->renderer);
 		veilInputSetFont(&app->pathInput, font, state->tokens.monoFamily);
 		veilInputSetFont(&app->nameInput, font, state->tokens.fontFamily);
+		veilInputSetFont(&app->newFolderInput, font, state->tokens.fontFamily);
 	}
 	return true;
 }

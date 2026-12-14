@@ -36,31 +36,45 @@ static int clampInt(int value, int minVal, int maxVal)
 	return value;
 }
 
-static void ensureConfigDir(void)
+void veilConfigGetDir(char *buffer, int bufferSize)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
+	const char *xdgConfig = getenv("XDG_CONFIG_HOME");
+	if (xdgConfig != NULL && xdgConfig[0] == '/')
 	{
+		snprintf(buffer, (size_t)bufferSize, "%s/gellium", xdgConfig);
 		return;
 	}
 
+	const char *home = getenv("HOME");
+	if (home == NULL || home[0] == '\0')
+	{
+		snprintf(buffer, (size_t)bufferSize, "/tmp/gellium-config");
+		return;
+	}
+
+	snprintf(buffer, (size_t)bufferSize, "%s/.config/gellium", home);
+}
+
+static void ensureConfigDir(void)
+{
 	char dirPath[VEIL_PATH_MAX];
-	snprintf(dirPath, sizeof(dirPath), "%s/.config", home);
-	mkdir(dirPath, 0755);
-	snprintf(dirPath, sizeof(dirPath), "%s/.config/gellium", home);
+	veilConfigGetDir(dirPath, (int)sizeof(dirPath));
+
+	char *slash = strrchr(dirPath, '/');
+	if (slash != NULL && slash != dirPath)
+	{
+		*slash = '\0';
+		mkdir(dirPath, 0755);
+		*slash = '/';
+	}
 	mkdir(dirPath, 0755);
 }
 
 void veilConfigGetPath(char *buffer, int bufferSize)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
-	{
-		snprintf(buffer, (size_t)bufferSize, "/tmp/gellium-settings.conf");
-		return;
-	}
-
-	snprintf(buffer, (size_t)bufferSize, "%s/.config/gellium/settings.conf", home);
+	char dirPath[VEIL_PATH_MAX];
+	veilConfigGetDir(dirPath, (int)sizeof(dirPath));
+	snprintf(buffer, (size_t)bufferSize, "%.490s/settings.conf", dirPath);
 }
 
 void veilConfigInitDefaults(VeilConfig *config)
@@ -400,6 +414,34 @@ void veilConfigLoad(VeilConfig *config)
 		{
 			parseCustomShortcutLine(config, val);
 		}
+		else if (strcmp(key, "terminalCommand") == 0)
+		{
+			snprintf(config->terminalCommand, sizeof(config->terminalCommand), "%s", val);
+		}
+		else if (strcmp(key, "poweroffCommand") == 0)
+		{
+			snprintf(config->poweroffCommand, sizeof(config->poweroffCommand), "%s", val);
+		}
+		else if (strcmp(key, "rebootCommand") == 0)
+		{
+			snprintf(config->rebootCommand, sizeof(config->rebootCommand), "%s", val);
+		}
+		else if (strcmp(key, "suspendCommand") == 0)
+		{
+			snprintf(config->suspendCommand, sizeof(config->suspendCommand), "%s", val);
+		}
+		else if (strcmp(key, "audioBackend") == 0)
+		{
+			snprintf(config->audioBackend, sizeof(config->audioBackend), "%s", val);
+		}
+		else if (strcmp(key, "networkBackend") == 0)
+		{
+			snprintf(config->networkBackend, sizeof(config->networkBackend), "%s", val);
+		}
+		else if (strcmp(key, "wifiToggleCommand") == 0)
+		{
+			snprintf(config->wifiToggleCommand, sizeof(config->wifiToggleCommand), "%s", val);
+		}
 		else if (strncmp(key, "key_", 4) == 0)
 		{
 			for (int i = 0; i < VEIL_SHORTCUT_COUNT; i++)
@@ -501,6 +543,35 @@ bool veilConfigSave(const VeilConfig *config)
 		{
 			fprintf(file, "customShortcut=%s|%s|%s\n", cs->binding, cs->label, cs->command);
 		}
+	}
+
+	if (config->terminalCommand[0] != '\0')
+	{
+		fprintf(file, "terminalCommand=%s\n", config->terminalCommand);
+	}
+	if (config->poweroffCommand[0] != '\0')
+	{
+		fprintf(file, "poweroffCommand=%s\n", config->poweroffCommand);
+	}
+	if (config->rebootCommand[0] != '\0')
+	{
+		fprintf(file, "rebootCommand=%s\n", config->rebootCommand);
+	}
+	if (config->suspendCommand[0] != '\0')
+	{
+		fprintf(file, "suspendCommand=%s\n", config->suspendCommand);
+	}
+	if (config->audioBackend[0] != '\0')
+	{
+		fprintf(file, "audioBackend=%s\n", config->audioBackend);
+	}
+	if (config->networkBackend[0] != '\0')
+	{
+		fprintf(file, "networkBackend=%s\n", config->networkBackend);
+	}
+	if (config->wifiToggleCommand[0] != '\0')
+	{
+		fprintf(file, "wifiToggleCommand=%s\n", config->wifiToggleCommand);
 	}
 
 	fclose(file);

@@ -7,6 +7,12 @@ add_library(corban SHARED
 	ui/veilUiLogo.c
 	ui/veilUiControls.c
 	ui/veilUiDropdown.c
+	ui/veilUiFileBrowser.c
+	ui/veilUiFileIcons.c
+	ui/veilUiMenu.c
+	ui/veilUiMenuRender.c
+	ui/veilUiRibbon.c
+	ui/veilUiRibbonProto.c
 	ui/veilUiInput.c
 	ui/veilUiInputText.c
 	ui/veilUiInputRender.c
@@ -25,6 +31,7 @@ target_compile_options(corban PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELL
 
 add_library(corban_x11 SHARED
 	ui/x11/veilUiInputX11.c
+	ui/x11/veilUiRibbonX11.c
 )
 set_target_properties(corban_x11 PROPERTIES
 	VERSION ${PROJECT_VERSION}

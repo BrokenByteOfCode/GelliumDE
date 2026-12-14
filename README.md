@@ -6,7 +6,7 @@
 
 A native EWMH/ICCCM window manager and built-in compositor paired with a glassmorphic desktop shell, a custom 2D SDF renderer, the Corban UI toolkit, standalone system apps, and an adaptive mobile shell.
 
-[![License: BSD--3--Clause](https://img.shields.io/badge/License-BSD--3--Clause-10b981?style=for-the-badge)](LICENSE)
+**C11** · **X11 / XRandR** · **Vulkan / GLX / MIT-SHM** · **[BSD 3-Clause License](LICENSE)**
 
 [Overview](#screenshots) • [Architecture](#architecture) • [Applications](#standalone-applications--portal) • [Build & Install](#build--install) • [Controls & Shortcuts](#keybindings--cli) • [Tests](#tests) • [Localization](#localization-corban-i18n)
 
@@ -104,9 +104,10 @@ The compositor ([`src/wm/comp/`](src/wm/comp/), shaders in [`src/wm/comp/shaders
 
 ```bash
 ./scripts/install.sh
+./scripts/install.sh --i-wanna-be-developer   # Install -devel + test tools and build
 ```
 
-The installer checks/installs dependencies across supported distributions (`apt`, `dnf`, `pacman`, `zypper`, `apk`, `pkg`), compiles with CMake + Ninja, and installs binaries and session files.
+The installer checks/installs dependencies across supported distributions (`xbps`, `apt`, `dnf`, `pacman`, `zypper`, `apk`, `pkg`), compiles with CMake + Ninja, and installs binaries and session files.
 
 <details>
 <summary><strong>Dependencies by Distribution</strong></summary>
@@ -233,7 +234,7 @@ ctest --test-dir build --output-on-failure
 Integration tests pick free X display numbers dynamically (`-displayfd`), so the suite is safe to run in parallel:
 
 ```bash
-ctest --test-dir build -j4 --output-on-failure
+ctest --test-dir build --output-on-failure --parallel
 ```
 
 ### Test prerequisites
