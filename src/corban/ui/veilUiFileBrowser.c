@@ -75,25 +75,28 @@ void veilUiDrawPlacesRail(
 		veilCanvasSetOffset(c, -(1.0 - slide) * winW, 0.0);
 	}
 
-	veilCanvasFillRect(c, 0.0, 0.0, view->sidebarW, winH - view->footerH, 0.0, t->cardSurface);
+	double topY = view->topY;
+	veilCanvasFillRect(c, 0.0, topY, view->sidebarW, winH - view->footerH - topY, 0.0, t->cardSurface);
 	if (!view->mobile)
 	{
-		veilCanvasFillRect(c, view->sidebarW, 0.0, 1.0, winH - view->footerH, 0.0, t->border);
-		veilDrawText(c, t->fontFamily, 12.0, true, t->textSecondary, 16.0, 30.0, "Places");
+		veilCanvasFillRect(c, view->sidebarW, topY, 1.0, winH - view->footerH - topY, 0.0, t->border);
+		veilDrawText(c, t->fontFamily, 12.0, true, t->textSecondary, 16.0, topY + 26.0, "Places");
 	}
 	else
 	{
-		veilCanvasFillRect(c, 0.0, 48.0, winW, 1.0, 0.0, t->border);
+		veilCanvasFillRect(c, 0.0, topY + 48.0, winW, 1.0, 0.0, t->border);
 		if (view->navHovered)
 		{
 			veilCanvasFillRect(c, view->navBtn.x, view->navBtn.y, view->navBtn.w, view->navBtn.h, t->radiusSmall, t->hoverSurface);
 		}
 		veilDrawIcon(c, VEIL_ICON_ARROW_LEFT, view->navBtn.x + view->navBtn.w * 0.5, view->navBtn.y + view->navBtn.h * 0.5, 16.0, t->textPrimary);
-		veilDrawText(c, t->fontFamily, 15.0, true, t->textPrimary, 50.0, 30.0, "Places");
+		veilDrawText(c, t->fontFamily, 15.0, true, t->textPrimary, 50.0, topY + 30.0, "Places");
 	}
 
-	double placesTop = view->mobile ? 58.0 : 44.0;
-	double maxPlacesH = view->hiddenRect.y - placesTop - 8.0;
+	double placesTop = topY + (view->mobile ? 58.0 : 40.0);
+	bool hasHiddenToggle = (view->hiddenRect.w > 0.0 && view->hiddenRect.h > 0.0);
+	double bottomLimit = hasHiddenToggle ? (view->hiddenRect.y - 8.0) : (winH - view->footerH - 10.0);
+	double maxPlacesH = bottomLimit - placesTop;
 	int maxVisible = (int)(maxPlacesH / 34.0);
 	if (maxVisible < 0)
 	{
@@ -128,44 +131,48 @@ void veilUiDrawPlacesRail(
 		}
 	}
 
-	veilCanvasFillStrokeRect(
-		c,
-		view->hiddenRect.x,
-		view->hiddenRect.y,
-		view->hiddenRect.w,
-		view->hiddenRect.h,
-		t->radiusSmall,
-		view->hiddenHovered ? t->hoverSurface : t->controlSurface,
-		1.0,
-		t->border
-	);
-	veilDrawTextEllipsized(
-		c,
-		t->fontFamily,
-		11.5,
-		view->showHidden,
-		t->textPrimary,
-		view->hiddenRect.x + 10.0,
-		view->hiddenRect.y + 20.0,
-		view->hiddenRect.w - 52.0,
-		"Show Hidden"
-	);
-	veilDrawToggleSwitchSpring(
-		c,
-		t,
-		view->hiddenRect.x + view->hiddenRect.w - 38.0,
-		view->hiddenRect.y + 7.0,
-		30.0,
-		18.0,
-		view->hiddenSwitchVal,
-		view->hiddenSwitchVel
-	);
+	if (hasHiddenToggle)
+	{
+		veilCanvasFillStrokeRect(
+			c,
+			view->hiddenRect.x,
+			view->hiddenRect.y,
+			view->hiddenRect.w,
+			view->hiddenRect.h,
+			t->radiusSmall,
+			view->hiddenHovered ? t->hoverSurface : t->controlSurface,
+			1.0,
+			t->border
+		);
+		veilDrawTextEllipsized(
+			c,
+			t->fontFamily,
+			11.5,
+			view->showHidden,
+			t->textPrimary,
+			view->hiddenRect.x + 10.0,
+			view->hiddenRect.y + 20.0,
+			view->hiddenRect.w - 52.0,
+			"Show Hidden"
+		);
+		veilDrawToggleSwitchSpring(
+			c,
+			t,
+			view->hiddenRect.x + view->hiddenRect.w - 38.0,
+			view->hiddenRect.y + 7.0,
+			30.0,
+			18.0,
+			view->hiddenSwitchVal,
+			view->hiddenSwitchVel
+		);
+	}
 	veilCanvasSetOffset(c, 0.0, 0.0);
 }
 
-VeilUiPlacesHitKind veilUiPlacesRailHitTest(
+VeilUiPlacesHitKind veilUiPlacesRailHitTestOffset(
 	double sidebarW,
 	double footerH,
+	double topY,
 	bool mobile,
 	bool mobileOpen,
 	VeilRect navBtn,
@@ -186,7 +193,9 @@ VeilUiPlacesHitKind veilUiPlacesRailHitTest(
 		return VEIL_PLACES_HIT_NONE;
 	}
 	bool placesOpen = !mobile || mobileOpen;
-	if (!placesOpen || mx < 0.0 || mx >= sidebarW || my < 0.0 || my >= hiddenRect.y + hiddenRect.h + 42.0)
+	bool hasHiddenToggle = (hiddenRect.w > 0.0 && hiddenRect.h > 0.0);
+	double maxY = hasHiddenToggle ? (hiddenRect.y + hiddenRect.h + 42.0) : (hiddenRect.y + 42.0);
+	if (!placesOpen || mx < 0.0 || mx >= sidebarW || my < topY || my >= maxY)
 	{
 		(void)footerH;
 		return VEIL_PLACES_HIT_NONE;
@@ -195,12 +204,12 @@ VeilUiPlacesHitKind veilUiPlacesRailHitTest(
 	{
 		return VEIL_PLACES_HIT_NAV;
 	}
-	if (veilUiRectContains(hiddenRect, mx, my))
+	if (hasHiddenToggle && veilUiRectContains(hiddenRect, mx, my))
 	{
 		return VEIL_PLACES_HIT_HIDDEN;
 	}
 
-	double placesTop = mobile ? 58.0 : 44.0;
+	double placesTop = topY + (mobile ? 58.0 : 40.0);
 	double maxPlacesH = hiddenRect.y - placesTop - 8.0;
 	int maxVisible = (int)(maxPlacesH / 34.0);
 	int count = places->count < maxVisible ? places->count : maxVisible;
@@ -225,6 +234,23 @@ VeilUiPlacesHitKind veilUiPlacesRailHitTest(
 		return VEIL_PLACES_HIT_PLACE;
 	}
 	return VEIL_PLACES_HIT_NONE;
+}
+
+VeilUiPlacesHitKind veilUiPlacesRailHitTest(
+	double sidebarW,
+	double footerH,
+	bool mobile,
+	bool mobileOpen,
+	VeilRect navBtn,
+	VeilRect hiddenRect,
+	const VeilPlacesList *places,
+	bool allowRemove,
+	double mx,
+	double my,
+	int *outIndex
+)
+{
+	return veilUiPlacesRailHitTestOffset(sidebarW, footerH, 0.0, mobile, mobileOpen, navBtn, hiddenRect, places, allowRemove, mx, my, outIndex);
 }
 
 void veilUiDrawEmptyListState(
@@ -337,4 +363,80 @@ void veilUiDrawPreviewPane(
 
 	veilCanvasPopClip(c);
 	veilCanvasSetAlpha(c, 1.0);
+}
+
+static VeilRect inspectorActionRect(VeilRect pr, int count, int index)
+{
+	int cols = (count <= 5 && pr.w >= 204.0) ? count : (count <= 4 ? count : (count + 1) / 2);
+	if (cols < 1) { cols = 1; }
+	int rows = (count + cols - 1) / cols;
+	double btnSz = 32.0;
+	double gap = 6.0;
+	double totalH = (double)rows * btnSz + (double)(rows - 1) * gap;
+	double startY = pr.y + pr.h - 32.0 - totalH;
+	int r = index / cols;
+	int cIdx = index % cols;
+	int rowItems = (r == rows - 1 && (count % cols) != 0) ? (count % cols) : cols;
+	double rowW = (double)rowItems * btnSz + (double)(rowItems - 1) * gap;
+	double startX = pr.x + (pr.w - rowW) * 0.5;
+	return (VeilRect){ startX + (double)cIdx * (btnSz + gap), startY + (double)r * (btnSz + gap), btnSz, btnSz };
+}
+
+void veilUiDrawInspectorActions(
+	VeilCanvas *c,
+	const VeilTokens *t,
+	VeilRect pr,
+	const VeilUiInspectorAction *actions,
+	int count,
+	int hoveredIdx
+)
+{
+	if (c == NULL || t == NULL || actions == NULL || count <= 0 || pr.w <= 40.0 || pr.h <= 120.0)
+	{
+		return;
+	}
+	VeilRect first = inspectorActionRect(pr, count, 0);
+	veilCanvasFillRect(c, pr.x + 12.0, first.y - 10.0, pr.w - 24.0, 1.0, 0.0, t->border);
+
+	for (int i = 0; i < count; i++)
+	{
+		VeilRect r = inspectorActionRect(pr, count, i);
+		bool hov = (i == hoveredIdx && actions[i].enabled);
+		veilUiDrawIconButton(c, t, r, actions[i].icon, 14.0, hov, actions[i].enabled, actions[i].danger);
+		if (actions[i].active && !actions[i].danger)
+		{
+			veilCanvasStrokeRect(c, r.x, r.y, r.w, r.h, t->radiusSmall, 1.2, t->accent);
+		}
+	}
+
+	if (hoveredIdx >= 0 && hoveredIdx < count && actions[hoveredIdx].tooltip[0] != '\0')
+	{
+		const char *lbl = corbanI18nGetCurrent(actions[hoveredIdx].tooltip);
+		double lw = veilDrawMeasureText(c, t->fontFamily, 10.5, false, lbl);
+		double lx = pr.x + (pr.w - lw) * 0.5;
+		if (lx < pr.x + 8.0) { lx = pr.x + 8.0; }
+		veilDrawTextEllipsizedPlain(c, t->fontFamily, 10.5, false, t->textSecondary, lx, pr.y + pr.h - 10.0, pr.w - 16.0, lbl);
+	}
+}
+
+int veilUiHitTestInspectorActions(
+	VeilRect pr,
+	const VeilUiInspectorAction *actions,
+	int count,
+	double mx,
+	double my
+)
+{
+	if (actions == NULL || count <= 0 || pr.w <= 40.0 || pr.h <= 120.0)
+	{
+		return -1;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		if (actions[i].enabled && veilUiRectContains(inspectorActionRect(pr, count, i), mx, my))
+		{
+			return i;
+		}
+	}
+	return -1;
 }

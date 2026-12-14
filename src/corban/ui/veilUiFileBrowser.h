@@ -2,6 +2,7 @@
 #define VEIL_UI_FILE_BROWSER_H
 
 #include "state/veilPlaces.h"
+#include "ui/veilUiIcons.h"
 #include "ui/veilUiPrimitives.h"
 
 #include <stdbool.h>
@@ -35,6 +36,7 @@ typedef enum
 typedef struct
 {
 	bool mobile;
+	double topY;
 	double sidebarW;
 	double footerH;
 	double slide;
@@ -74,6 +76,21 @@ void veilUiDrawPlacesRail(
 	const VeilUiPlacesRailView *view,
 	double winW,
 	double winH
+);
+
+VeilUiPlacesHitKind veilUiPlacesRailHitTestOffset(
+	double sidebarW,
+	double footerH,
+	double topY,
+	bool mobile,
+	bool mobileOpen,
+	VeilRect navBtn,
+	VeilRect hiddenRect,
+	const VeilPlacesList *places,
+	bool allowRemove,
+	double mx,
+	double my,
+	int *outIndex
 );
 
 VeilUiPlacesHitKind veilUiPlacesRailHitTest(
@@ -118,6 +135,33 @@ void veilUiDrawPreviewPane(
 	VeilUiFileKind fallbackKind,
 	bool isSymlink,
 	double alpha
+);
+
+typedef struct
+{
+	int id;
+	VeilIconKind icon;
+	char tooltip[48];
+	bool enabled;
+	bool active;
+	bool danger;
+} VeilUiInspectorAction;
+
+void veilUiDrawInspectorActions(
+	VeilCanvas *c,
+	const VeilTokens *t,
+	VeilRect pr,
+	const VeilUiInspectorAction *actions,
+	int count,
+	int hoveredIdx
+);
+
+int veilUiHitTestInspectorActions(
+	VeilRect pr,
+	const VeilUiInspectorAction *actions,
+	int count,
+	double mx,
+	double my
 );
 
 #endif

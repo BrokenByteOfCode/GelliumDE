@@ -291,6 +291,70 @@ static void testContextMenuAndFileBrowserUi(void)
 	veilUiDrawPreviewPane(&canvas, &tok, (VeilRect){ 420.0, 40.0, 200.0, 300.0 }, NULL, "notes.txt", "1.5 KB", dateBuf, "-rw-r--r--", VEIL_FILE_KIND_TEXT, false, 1.0);
 	check(canvas.cmdCount > 25, "file browser shared helpers emit commands");
 
+	VeilUiRibbon ribbon;
+	veilUiRibbonInit(&ribbon, "File Manager");
+	veilUiRibbonAddQuick(&ribbon, 10, VEIL_ICON_ARROW_LEFT, "Back\tTip", true, false);
+	int t0 = veilUiRibbonAddTab(&ribbon, "Home");
+	veilUiRibbonAddTab(&ribbon, "View\nTab");
+	veilUiRibbonAddItem(&ribbon, t0, 20, VEIL_ICON_FOLDER_PLUS, "New Folder", true, false, false, false);
+	check(veilUiRibbonHeight(&ribbon) == VEIL_RIBBON_STRIP_H + VEIL_RIBBON_BAND_H, "ribbon expanded height");
+	veilUiRibbonSetCollapsed(&ribbon, true, true);
+	check(veilUiRibbonHeight(&ribbon) == VEIL_RIBBON_STRIP_H, "ribbon collapsed height");
+	veilUiRibbonSetCollapsed(&ribbon, false, true);
+
+	int rIdx = -1;
+	int rAct = -1;
+	check(veilUiRibbonHitTest(&ribbon, 900.0, 20.0, 18.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_QUICK && rAct == 10, "ribbon quick hit");
+	check(veilUiRibbonHitTest(&ribbon, 900.0, 40.0, 56.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_ITEM && rAct == 20, "ribbon item hit");
+	check(veilUiRibbonHitTestStrip(&ribbon, 900.0, VEIL_RIBBON_STRIP_H, 106.0, 20.0, 18.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_QUICK && rAct == 10, "ribbon strip quick hit");
+	check(veilUiRibbonHitTestStrip(&ribbon, 900.0, VEIL_RIBBON_STRIP_H, 106.0, 775.0, 18.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_COLLAPSE, "ribbon strip collapse hit");
+	check(veilUiRibbonHitTestStrip(&ribbon, 900.0, VEIL_RIBBON_STRIP_H, 106.0, 500.0, 18.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_DRAG, "ribbon strip drag hit");
+
+	char stripBuf[1024];
+	int stripLen = veilUiRibbonSerializeStrip(&ribbon, stripBuf, sizeof(stripBuf));
+	check(stripLen > 0, "ribbon strip serialized");
+	VeilUiRibbon parsed;
+	check(veilUiRibbonDeserializeStrip(&parsed, stripBuf, (size_t)stripLen), "ribbon strip deserialized");
+	check(parsed.quickCount == 1 && parsed.quick[0].id == 10, "ribbon strip quick preserved");
+	check(parsed.tabCount == 2 && strcmp(parsed.tabs[0].label, "Home") == 0, "ribbon strip tabs preserved");
+	check(strcmp(parsed.quick[0].tooltip, "Back Tip") == 0 && strcmp(parsed.tabs[1].label, "View Tab") == 0, "ribbon strip sanitizes control chars");
+
+	ribbon.wmManagedStrip = true;
+	check(veilUiRibbonHeight(&ribbon) == VEIL_RIBBON_BAND_H, "wm-managed ribbon expanded height");
+	check(veilUiRibbonHitTest(&ribbon, 900.0, 40.0, 20.0, &rIdx, &rAct) == VEIL_RIBBON_HIT_ITEM && rAct == 20, "wm-managed ribbon band hit at y=20");
+	veilUiRibbonSetCollapsed(&ribbon, true, true);
+	check(veilUiRibbonHeight(&ribbon) == 0.0, "wm-managed ribbon collapsed height");
+	ribbon.wmManagedStrip = false;
+	ribbon.collapsed = false;
+	veilUiRibbonSyncStripAnimTargets(&ribbon, 900.0, VEIL_RIBBON_STRIP_H, 0.0, false);
+	veilUiRibbonSetActiveTab(&ribbon, 1, false);
+	veilUiRibbonSyncStripAnimTargets(&ribbon, 900.0, VEIL_RIBBON_STRIP_H, 0.0, false);
+	check(veilUiRibbonUpdate(&ribbon, 0.016, false), "ribbon tab switch animates");
+	for (int s = 0; s < 40; s++)
+	{
+		veilUiRibbonUpdate(&ribbon, 0.016, false);
+	}
+	check(ribbon.tabContentAnim.value > 0.95, "ribbon tab content converges");
+	veilUiRibbonSetCollapsed(&ribbon, true, false);
+	veilUiRibbonUpdate(&ribbon, 0.016, false);
+	double midH = veilUiRibbonHeight(&ribbon);
+	check(midH > VEIL_RIBBON_STRIP_H && midH < VEIL_RIBBON_STRIP_H + VEIL_RIBBON_BAND_H, "ribbon collapse interpolates height");
+	veilUiRibbonSetCollapsed(&ribbon, false, true);
+	check(veilUiRibbonHeight(&ribbon) == VEIL_RIBBON_STRIP_H + VEIL_RIBBON_BAND_H, "ribbon reducedMotion snaps height");
+	check(veilUiRibbonUpdateHover(&ribbon, 900.0, 20.0, 18.0), "ribbon hover update");
+	check(strcmp(veilUiRibbonHoveredTooltip(&ribbon), "Back\tTip") == 0, "ribbon hovered tooltip");
+	veilUiRibbonRender(&canvas, &tok, &ribbon, 900.0);
+
+	VeilUiInspectorAction iacts[2] = {
+		{ 1, VEIL_ICON_INFO, "Information", true, false, false },
+		{ 2, VEIL_ICON_TRASH, "Delete", false, false, true }
+	};
+	VeilRect pr = { 420.0, 40.0, 200.0, 300.0 };
+	veilUiDrawInspectorActions(&canvas, &tok, pr, iacts, 2, 0);
+	check(veilUiHitTestInspectorActions(pr, iacts, 2, 495.0, 290.0) == 0, "inspector action hit enabled");
+	check(veilUiHitTestInspectorActions(pr, iacts, 2, 535.0, 290.0) == -1, "inspector action ignores disabled");
+	check(veilUiPlacesRailHitTestOffset(180.0, 36.0, 90.0, false, false, navBtn, hiddenRect, &places, true, 40.0, 146.0, &hitIdx) == VEIL_PLACES_HIT_PLACE && hitIdx == 0, "places offset hit test");
+
 	veilCanvasDestroy(&canvas);
 }
 

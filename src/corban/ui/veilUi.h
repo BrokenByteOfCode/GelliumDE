@@ -9,5 +9,6 @@
 #include "ui/veilUiInput.h"
 #include "ui/veilUiMenu.h"
 #include "ui/veilUiPrimitives.h"
+#include "ui/veilUiRibbon.h"
 
 #endif

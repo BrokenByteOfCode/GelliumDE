@@ -89,6 +89,58 @@ int main(void)
 		corbanI18nSetCurrent(NULL);
 	}
 
+	char appDir[] = "/tmp/gellium-i18n-app-XXXXXX";
+	if (success && mkdtemp(appDir) != NULL)
+	{
+		char appUk[512];
+		char appEn[512];
+		snprintf(appUk, sizeof(appUk), "%s/ukrainian.toml", appDir);
+		snprintf(appEn, sizeof(appEn), "%s/english.toml", appDir);
+		FILE *fUk = fopen(appUk, "w");
+		FILE *fEn = fopen(appEn, "w");
+		if (fUk != NULL && fEn != NULL)
+		{
+			fprintf(fUk, "\"Source phrase\" = \"App override\"\n\"App only\" = \"Лише апка\"\n");
+			fprintf(fEn, "\"App fallback\" = \"App EN\"\n");
+			fclose(fUk);
+			fclose(fEn);
+
+			success = check(corbanI18nPrependLayer(translations, appUk, appEn), "prepend app layer");
+			if (success)
+			{
+				success = check(strcmp(corbanI18nGet(translations, "Source phrase", NULL), "App override") == 0, "app layer overrides DE layer");
+			}
+			if (success)
+			{
+				success = check(strcmp(corbanI18nGet(translations, "common.hello", NULL), "Привіт") == 0, "missing app key falls back to DE layer");
+			}
+
+			CorbanI18n *standalone = corbanI18nCreate();
+			if (success)
+			{
+				success = check(corbanI18nLoadApp(standalone, appDir, "ukrainian", NULL), "load standalone app without DE toml");
+			}
+			if (success)
+			{
+				success = check(strcmp(corbanI18nGet(standalone, "App only", NULL), "Лише апка") == 0, "standalone app resolves own language");
+			}
+			if (success)
+			{
+				success = check(strcmp(corbanI18nGet(standalone, "App fallback", NULL), "App EN") == 0, "standalone app resolves own English fallback");
+			}
+			corbanI18nDestroy(standalone);
+		}
+		else
+		{
+			if (fUk != NULL) { fclose(fUk); }
+			if (fEn != NULL) { fclose(fEn); }
+			success = false;
+		}
+		unlink(appUk);
+		unlink(appEn);
+		rmdir(appDir);
+	}
+
 	corbanI18nDestroy(translations);
 	unlink(languagePath);
 	unlink(fallbackPath);
