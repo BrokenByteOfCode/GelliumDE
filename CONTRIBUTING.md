@@ -13,7 +13,7 @@ You do not need to be a C or X11 expert to help out:
 
 ## Getting Started
 
-1. Install the build and optional test dependencies listed in [README.md](README.md).
+1. Install the build and optional test dependencies listed in [README.md](README.md), or run `./scripts/install.sh --i-wanna-be-developer` to install all `-devel` and test packages for your distro automatically.
 2. Configure and build with Ninja:
 
 ```bash
@@ -24,7 +24,7 @@ cmake --build build
 3. Run the test suite:
 
 ```bash
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure --parallel
 ```
 
 4. Launch an interactive nested multi-monitor session in Xephyr to test your changes safely:

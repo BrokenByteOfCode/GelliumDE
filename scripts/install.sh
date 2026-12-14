@@ -7,6 +7,7 @@ BUILD_DIR="${PROJECT_DIR}/build"
 INSTALL_MODE="user"
 PREFIX="/usr/local"
 INSTALL_DEPS=0
+DEV_MODE=0
 UNINSTALL=0
 NEEDS_PRIVILEGE=0
 PRIVILEGE_CMD=()
@@ -24,6 +25,7 @@ installer_usage()
 	printf '  --system       Install binaries and a display-manager session entry\n'
 	printf '  --prefix PATH  Set the system prefix (default: /usr/local)\n'
 	printf '  --install-deps Install missing build dependencies using the detected package manager\n'
+	printf '  --i-wanna-be-developer  Install devel + test packages for this distro and configure build\n'
 	printf '  --uninstall    Remove installed Gellium files; keep dependencies and user configuration\n'
 	printf '  --help         Show this help\n'
 }
@@ -50,6 +52,11 @@ while (($# > 0)); do
 			INSTALL_DEPS=1
 			shift
 			;;
+		--i-wanna-be-developer)
+			DEV_MODE=1
+			INSTALL_DEPS=1
+			shift
+			;;
 		--uninstall)
 			UNINSTALL=1
 			shift
@@ -69,12 +76,50 @@ done
 installer_detect_platform
 installer_select_privilege_command
 if ((UNINSTALL)); then
-	if ((INSTALL_DEPS)); then
-		installer_log ERROR '--uninstall cannot be combined with --install-deps'
+	if ((INSTALL_DEPS || DEV_MODE)); then
+		installer_log ERROR '--uninstall cannot be combined with --install-deps or --i-wanna-be-developer'
 		exit 2
 	fi
-	installer_validate_system_prefix
+	if ((DEV_MODE)); then
+	installer_source_tag
+	installer_log PLATFORM "${DISTRO_NAME} (${OS_NAME})"
+	installer_log SOURCE "Tag: ${SOURCE_TAG}"
+	installer_log MODE 'developer setup'
+	installer_install_dev_dependencies
+	installer_check_build_dependencies
+	installer_check_dev_dependencies
+	NEEDS_PRIVILEGE=0
+	local_gen=()
+	if command -v ninja >/dev/null 2>&1; then
+		local_gen=(-G Ninja)
+	fi
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cmake --build "${BUILD_DIR}"
+	installer_log DONE 'Developer environment ready. Run: ctest --test-dir build --output-on-failure --parallel'
+	exit 0
+fi
+
+installer_validate_system_prefix
 	installer_uninstall
+	exit 0
+fi
+
+if ((DEV_MODE)); then
+	installer_source_tag
+	installer_log PLATFORM "${DISTRO_NAME} (${OS_NAME})"
+	installer_log SOURCE "Tag: ${SOURCE_TAG}"
+	installer_log MODE 'developer setup'
+	installer_install_dev_dependencies
+	installer_check_build_dependencies
+	installer_check_dev_dependencies
+	NEEDS_PRIVILEGE=0
+	local_gen=()
+	if command -v ninja >/dev/null 2>&1; then
+		local_gen=(-G Ninja)
+	fi
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cmake --build "${BUILD_DIR}"
+	installer_log DONE 'Developer environment ready. Run: ctest --test-dir build --output-on-failure --parallel'
 	exit 0
 fi
 

@@ -184,3 +184,126 @@ installer_install_build_dependencies()
 	esac
 	NEEDS_PRIVILEGE=0
 }
+
+installer_dev_dependency_hint()
+{
+	local family
+	family="$(installer_resolve_distro_family)"
+	case "${family}" in
+		void)
+			installer_log DEPS "Void Linux developer hint: ${PRIVILEGE_PREFIX}xbps-install -S git gdb xorg-server-xephyr xorg-server-xvfb xrandr libXtst python3 python3-Pillow dbus glib"
+			;;
+		debian)
+			installer_log DEPS "Debian/Ubuntu developer hint: ${PRIVILEGE_PREFIX}apt install git gdb xserver-xephyr xvfb x11-xserver-utils libxtst6 python3 python3-pil dbus libglib2.0-bin"
+			;;
+		fedora)
+			installer_log DEPS "Fedora/RHEL developer hint: ${PRIVILEGE_PREFIX}dnf install git gdb xorg-x11-server-Xephyr xorg-x11-server-Xvfb xrandr libXtst python3 python3-pillow dbus-daemon glib2"
+			;;
+		arch)
+			installer_log DEPS "Arch developer hint: ${PRIVILEGE_PREFIX}pacman -S --needed git gdb xorg-server-xephyr xorg-server-xvfb xorg-xrandr libxtst python python-pillow dbus glib2"
+			;;
+		suse)
+			installer_log DEPS "openSUSE developer hint: ${PRIVILEGE_PREFIX}zypper install git gdb xorg-x11-server-extra xorg-x11-server-Xvfb xrandr libXtst6 python3 python3-Pillow dbus-1 glib2-tools"
+			;;
+		alpine)
+			installer_log DEPS "Alpine developer hint: ${PRIVILEGE_PREFIX}apk add git gdb xorg-server-xephyr xvfb xrandr libxtst python3 py3-pillow dbus glib-dev"
+			;;
+		freebsd)
+			installer_log DEPS "FreeBSD developer hint: ${PRIVILEGE_PREFIX}pkg install git gdb xephyr xorg-vfbserver xrandr libXtst python3 py311-pillow dbus glib"
+			;;
+		*)
+			installer_log DEPS 'Install git, gdb, Xephyr, Xvfb, xrandr, libXtst, Python 3 + Pillow, dbus-run-session, and gdbus for full developer and test support.'
+			;;
+	esac
+}
+
+installer_check_dev_dependencies()
+{
+	local missing=()
+	local tool
+	for tool in Xephyr Xvfb xrandr python3 dbus-run-session gdbus git gdb; do
+		if ! command -v "${tool}" >/dev/null 2>&1; then
+			missing+=("${tool}")
+		fi
+	done
+	if ((${#missing[@]} > 0)); then
+		installer_log WARN "Missing optional developer/test tools: ${missing[*]}"
+		installer_dev_dependency_hint
+	fi
+}
+
+installer_install_dev_dependencies()
+{
+	installer_install_build_dependencies
+
+	local packages=()
+	local manager=""
+	local family
+	family="$(installer_resolve_distro_family)"
+	case "${family}" in
+		void)
+			manager="xbps-install"
+			packages=(git gdb xorg-server-xephyr xorg-server-xvfb xrandr libXtst python3 python3-Pillow dbus glib)
+			;;
+		debian)
+			manager="apt-get"
+			packages=(git gdb xserver-xephyr xvfb x11-xserver-utils libxtst6 python3 python3-pil dbus libglib2.0-bin)
+			;;
+		fedora)
+			manager="dnf"
+			packages=(git gdb xorg-x11-server-Xephyr xorg-x11-server-Xvfb xrandr libXtst python3 python3-pillow dbus-daemon glib2)
+			;;
+		arch)
+			manager="pacman"
+			packages=(git gdb xorg-server-xephyr xorg-server-xvfb xorg-xrandr libxtst python python-pillow dbus glib2)
+			;;
+		suse)
+			manager="zypper"
+			packages=(git gdb xorg-x11-server-extra xorg-x11-server-Xvfb xrandr libXtst6 python3 python3-Pillow dbus-1 glib2-tools)
+			;;
+		alpine)
+			manager="apk"
+			packages=(git gdb xorg-server-xephyr xvfb xrandr libxtst python3 py3-pillow dbus glib-dev)
+			;;
+		freebsd)
+			manager="pkg"
+			packages=(git gdb xephyr xorg-vfbserver xrandr libXtst python3 py311-pillow dbus glib)
+			;;
+		*)
+			installer_log WARN 'Automatic developer package installation is not configured for this OS; use the hints above'
+			return 0
+			;;
+	esac
+
+	if ! command -v "${manager}" >/dev/null 2>&1; then
+		installer_log ERROR "Required package manager not found: ${manager}"
+		return 1
+	fi
+	NEEDS_PRIVILEGE=1
+	installer_request_privilege
+	installer_log DEPS "Installing developer and test dependencies with ${manager}"
+	case "${manager}" in
+		xbps-install)
+			installer_run_privileged xbps-install -Sy "${packages[@]}"
+			;;
+		apt-get)
+			installer_run_privileged apt-get install -y "${packages[@]}"
+			;;
+		dnf)
+			installer_run_privileged dnf install -y "${packages[@]}"
+			;;
+		pacman)
+			installer_run_privileged pacman -S --needed --noconfirm "${packages[@]}"
+			;;
+		zypper)
+			installer_run_privileged zypper --non-interactive install "${packages[@]}"
+			;;
+		apk)
+			installer_run_privileged apk add --no-cache "${packages[@]}"
+			;;
+		pkg)
+			installer_run_privileged pkg install -y "${packages[@]}"
+			;;
+	esac
+	NEEDS_PRIVILEGE=0
+}
