@@ -5,6 +5,7 @@
 
 void veilSystemStartAsync(VeilState *state);
 void veilSystemStopAsync(void);
+void veilSystemUpdateConfig(const VeilConfig *config);
 bool veilSystemSyncSnapshot(VeilState *state);
 void veilSystemRefreshClock(VeilState *state);
 void veilSystemRefreshAll(VeilState *state);

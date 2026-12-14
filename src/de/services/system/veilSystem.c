@@ -1,7 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/system/veilSystem.h"
+#include "services/system/veilAudioBackend.h"
 #include "services/system/veilKeyboard.h"
+#include "services/system/veilNetworkBackend.h"
 #include "utils/veilExec.h"
 
 #include <X11/XKBlib.h>
@@ -20,6 +22,11 @@ static bool gSysThreadStarted = false;
 static bool gSysSnapshotDirty = false;
 static VeilSystemMetrics gSysSnapshot;
 static double gLocalVolGraceUntil = 0.0;
+static char gAudioBackendPref[VEIL_NAME_MAX] = "";
+static char gNetworkBackendPref[VEIL_NAME_MAX] = "";
+static char gWifiToggleCmd[VEIL_CMD_MAX] = "";
+static VeilAudioBackendKind gDetectedAudio = VEIL_AUDIO_AUTO;
+static VeilNetworkBackendKind gDetectedNetwork = VEIL_NET_BACKEND_AUTO;
 
 static double sysNowSec(void)
 {
@@ -41,140 +48,55 @@ void veilSystemRefreshClock(VeilState *state)
 	strftime(state->metrics.dateText, sizeof(state->metrics.dateText), "%a %b %d", &local);
 }
 
-static bool refreshVolume(VeilState *state)
+static bool refreshVolume(VeilState *state, const char *audioPref)
 {
-	char buf[256];
-	if (veilExecRunCapture("wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null", buf, (int)sizeof(buf)))
+	int pct = state->metrics.volumePercent;
+	bool muted = state->metrics.volumeMuted;
+	VeilAudioBackendKind active = VEIL_AUDIO_AUTO;
+	if (!veilAudioQuery(audioPref, &pct, &muted, &active))
 	{
-		double vol = 0.0;
-		if (sscanf(buf, "Volume: %lf", &vol) == 1)
-		{
-			int pct = (int)(vol * 100.0 + 0.5);
-			if (pct < 0)
-			{
-				pct = 0;
-			}
-
-			if (pct > 150)
-			{
-				pct = 150;
-			}
-
-			state->metrics.volumePercent = pct;
-			state->metrics.volumeMuted = strstr(buf, "MUTED") != NULL;
-			return true;
-		}
+		return false;
 	}
-
-	bool ok = false;
-	if (veilExecRunCapture("pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null", buf, (int)sizeof(buf)))
-	{
-		char *pctPos = strchr(buf, '%');
-		if (pctPos != NULL)
-		{
-			char *start = pctPos;
-			while (start > buf && isdigit((unsigned char)*(start - 1)))
-			{
-				start--;
-			}
-
-			state->metrics.volumePercent = atoi(start);
-			ok = true;
-		}
-	}
-
-	if (veilExecRunCapture("pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null", buf, (int)sizeof(buf)))
-	{
-		state->metrics.volumeMuted = strstr(buf, "yes") != NULL;
-		ok = true;
-	}
-	return ok;
+	state->metrics.volumePercent = pct;
+	state->metrics.volumeMuted = muted;
+	pthread_mutex_lock(&gSysMutex);
+	gDetectedAudio = active;
+	pthread_mutex_unlock(&gSysMutex);
+	return true;
 }
 
-static void refreshNetwork(VeilState *state)
+static void refreshNetwork(VeilState *state, const char *netPref)
 {
-	state->metrics.networkConnected = false;
-	state->metrics.wifiEnabled = false;
-	state->metrics.networkKind = VEIL_NET_OFFLINE;
-	state->metrics.wifiSignal = 0;
-	snprintf(state->metrics.networkName, sizeof(state->metrics.networkName), "Offline");
+	VeilNetworkStatus status;
+	VeilNetworkBackendKind active = VEIL_NET_BACKEND_AUTO;
+	veilNetworkQuery(netPref, &status, &active);
 
-	char radio[64];
-	if (veilExecRunCapture("nmcli radio wifi 2>/dev/null", radio, (int)sizeof(radio)))
+	state->metrics.networkConnected = status.connected;
+	state->metrics.wifiEnabled = status.wifiEnabled;
+	state->metrics.networkKind = status.kind;
+	state->metrics.wifiSignal = status.wifiSignal;
+	snprintf(state->metrics.networkName, sizeof(state->metrics.networkName), "%s", status.name);
+
+	pthread_mutex_lock(&gSysMutex);
+	gDetectedNetwork = active;
+	pthread_mutex_unlock(&gSysMutex);
+}
+
+static bool readSysfsInt(const char *path, long *outVal)
+{
+	FILE *f = fopen(path, "r");
+	if (f == NULL)
 	{
-		state->metrics.wifiEnabled = strncmp(radio, "enabled", 7) == 0;
+		return false;
 	}
-
-	char buf[512];
-	if (!veilExecRunCapture("nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null", buf, (int)sizeof(buf)))
+	long val = 0;
+	bool ok = (fscanf(f, "%ld", &val) == 1);
+	fclose(f);
+	if (ok && outVal != NULL)
 	{
-		return;
+		*outVal = val;
 	}
-
-	char *savePtr = NULL;
-	char *line = strtok_r(buf, "\n", &savePtr);
-	while (line != NULL)
-	{
-		char *c1 = strchr(line, ':');
-		if (c1 != NULL)
-		{
-			*c1 = '\0';
-			char *c2 = strchr(c1 + 1, ':');
-			if (c2 != NULL)
-			{
-				*c2 = '\0';
-				const char *type = line;
-				const char *connState = c1 + 1;
-				const char *connName = c2 + 1;
-				if (strcmp(connState, "connected") == 0 &&
-					(strcmp(type, "wifi") == 0 || strcmp(type, "ethernet") == 0))
-				{
-					state->metrics.networkConnected = true;
-					state->metrics.networkKind = strcmp(type, "ethernet") == 0 ? VEIL_NET_ETHERNET : VEIL_NET_WIFI;
-					snprintf(
-						state->metrics.networkName,
-						sizeof(state->metrics.networkName),
-						"%s",
-						connName[0] != '\0' ? connName : type
-					);
-					break;
-				}
-			}
-		}
-
-		line = strtok_r(NULL, "\n", &savePtr);
-	}
-
-	if (state->metrics.networkKind == VEIL_NET_WIFI)
-	{
-		char wifiBuf[512];
-		if (veilExecRunCapture("nmcli -t -f IN-USE,SIGNAL dev wifi 2>/dev/null", wifiBuf, (int)sizeof(wifiBuf)))
-		{
-			char *wSave = NULL;
-			char *wLine = strtok_r(wifiBuf, "\n", &wSave);
-			while (wLine != NULL)
-			{
-				if (wLine[0] == '*' && wLine[1] == ':')
-				{
-					int sig = atoi(wLine + 2);
-					if (sig < 0)
-					{
-						sig = 0;
-					}
-
-					if (sig > 100)
-					{
-						sig = 100;
-					}
-
-					state->metrics.wifiSignal = sig;
-					break;
-				}
-
-				wLine = strtok_r(NULL, "\n", &wSave);
-			}
-		}
-	}
+	return ok;
 }
 
 static void refreshBattery(VeilState *state)
@@ -189,29 +111,83 @@ static void refreshBattery(VeilState *state)
 	struct dirent *ent = NULL;
 	while ((ent = readdir(dir)) != NULL)
 	{
-		if (strncmp(ent->d_name, "BAT", 3) != 0)
+		if (ent->d_name[0] == '.')
 		{
 			continue;
 		}
 
-		char capPath[VEIL_PATH_MAX];
-		char statPath[VEIL_PATH_MAX];
-		snprintf(capPath, sizeof(capPath), "/sys/class/power_supply/%s/capacity", ent->d_name);
-		snprintf(statPath, sizeof(statPath), "/sys/class/power_supply/%s/status", ent->d_name);
-
-		FILE *f = fopen(capPath, "r");
-		if (f != NULL)
+		char typePath[VEIL_PATH_MAX];
+		snprintf(typePath, sizeof(typePath), "/sys/class/power_supply/%s/type", ent->d_name);
+		FILE *tf = fopen(typePath, "r");
+		if (tf == NULL)
 		{
-			int pct = 0;
-			if (fscanf(f, "%d", &pct) == 1)
-			{
-				state->metrics.hasBattery = true;
-				state->metrics.batteryPercent = pct;
-			}
-
-			fclose(f);
+			continue;
+		}
+		char typeBuf[32] = "";
+		if (fgets(typeBuf, (int)sizeof(typeBuf), tf) == NULL)
+		{
+			fclose(tf);
+			continue;
+		}
+		fclose(tf);
+		if (strncmp(typeBuf, "Battery", 7) != 0)
+		{
+			continue;
 		}
 
+		char scopePath[VEIL_PATH_MAX];
+		snprintf(scopePath, sizeof(scopePath), "/sys/class/power_supply/%s/scope", ent->d_name);
+		FILE *scf = fopen(scopePath, "r");
+		if (scf != NULL)
+		{
+			char scopeBuf[32] = "";
+			if (fgets(scopeBuf, (int)sizeof(scopeBuf), scf) != NULL && strncmp(scopeBuf, "Device", 6) == 0)
+			{
+				fclose(scf);
+				continue;
+			}
+			fclose(scf);
+		}
+
+		char capPath[VEIL_PATH_MAX];
+		snprintf(capPath, sizeof(capPath), "/sys/class/power_supply/%s/capacity", ent->d_name);
+		long pct = 0;
+		if (readSysfsInt(capPath, &pct))
+		{
+			state->metrics.hasBattery = true;
+			state->metrics.batteryPercent = (int)pct;
+		}
+		else
+		{
+			char nowPath[VEIL_PATH_MAX];
+			char fullPath[VEIL_PATH_MAX];
+			long nowVal = 0;
+			long fullVal = 0;
+			snprintf(nowPath, sizeof(nowPath), "/sys/class/power_supply/%s/energy_now", ent->d_name);
+			snprintf(fullPath, sizeof(fullPath), "/sys/class/power_supply/%s/energy_full", ent->d_name);
+			if (!readSysfsInt(nowPath, &nowVal) || !readSysfsInt(fullPath, &fullVal))
+			{
+				snprintf(nowPath, sizeof(nowPath), "/sys/class/power_supply/%s/charge_now", ent->d_name);
+				snprintf(fullPath, sizeof(fullPath), "/sys/class/power_supply/%s/charge_full", ent->d_name);
+			}
+			if (readSysfsInt(nowPath, &nowVal) && readSysfsInt(fullPath, &fullVal) && fullVal > 0)
+			{
+				int computed = (int)((nowVal * 100L) / fullVal);
+				if (computed < 0)
+				{
+					computed = 0;
+				}
+				if (computed > 100)
+				{
+					computed = 100;
+				}
+				state->metrics.hasBattery = true;
+				state->metrics.batteryPercent = computed;
+			}
+		}
+
+		char statPath[VEIL_PATH_MAX];
+		snprintf(statPath, sizeof(statPath), "/sys/class/power_supply/%s/status", ent->d_name);
 		FILE *sf = fopen(statPath, "r");
 		if (sf != NULL)
 		{
@@ -220,7 +196,6 @@ static void refreshBattery(VeilState *state)
 			{
 				state->metrics.batteryCharging = strncmp(statusBuf, "Charging", 8) == 0;
 			}
-
 			fclose(sf);
 		}
 
@@ -335,52 +310,92 @@ static void *systemPollThread(void *arg)
 	(void)arg;
 	VeilState local;
 	memset(&local, 0, sizeof(local));
-	int tick = 0;
+	double lastAudioSec = -100.0;
+	double lastNetBatSec = -100.0;
+	bool volOk = true;
+	bool firstTick = true;
 
 	while (gSysThreadRunning)
 	{
-		bool volOk = refreshVolume(&local);
-		if (tick % 8 == 0)
-		{
-			refreshNetwork(&local);
-			refreshBattery(&local);
-		}
-		tick++;
-
+		double now = sysNowSec();
+		char audioPref[VEIL_NAME_MAX];
+		char netPref[VEIL_NAME_MAX];
 		pthread_mutex_lock(&gSysMutex);
-		bool changed = (gSysSnapshot.volumePercent != local.metrics.volumePercent) ||
-			(gSysSnapshot.volumeMuted != local.metrics.volumeMuted) ||
-			(tick == 1) ||
-			((tick - 1) % 8 == 0);
-		gSysSnapshot.volumePercent = local.metrics.volumePercent;
-		gSysSnapshot.volumeMuted = local.metrics.volumeMuted;
-		gSysSnapshot.networkConnected = local.metrics.networkConnected;
-		gSysSnapshot.wifiEnabled = local.metrics.wifiEnabled;
-		gSysSnapshot.networkKind = local.metrics.networkKind;
-		gSysSnapshot.wifiSignal = local.metrics.wifiSignal;
-		snprintf(gSysSnapshot.networkName, sizeof(gSysSnapshot.networkName), "%s", local.metrics.networkName);
-		gSysSnapshot.hasBattery = local.metrics.hasBattery;
-		gSysSnapshot.batteryPercent = local.metrics.batteryPercent;
-		gSysSnapshot.batteryCharging = local.metrics.batteryCharging;
-		if (changed)
-		{
-			gSysSnapshotDirty = true;
-		}
+		snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
+		snprintf(netPref, sizeof(netPref), "%s", gNetworkBackendPref);
 		pthread_mutex_unlock(&gSysMutex);
 
-		int sleepSlices = volOk ? 10 : 80;
-		for (int i = 0; i < sleepSlices && gSysThreadRunning; i++)
+		double audioInterval = volOk ? 0.5 : 4.0;
+		bool didPoll = false;
+		if (firstTick || (now - lastAudioSec) >= audioInterval)
 		{
-			struct timespec ts = { 0, 50000000L };
-			nanosleep(&ts, NULL);
+			volOk = refreshVolume(&local, audioPref);
+			lastAudioSec = now;
+			didPoll = true;
 		}
+		if (firstTick || (now - lastNetBatSec) >= 4.0)
+		{
+			refreshNetwork(&local, netPref);
+			refreshBattery(&local);
+			lastNetBatSec = now;
+			didPoll = true;
+		}
+
+		if (didPoll)
+		{
+			pthread_mutex_lock(&gSysMutex);
+			bool changed = firstTick ||
+				(gSysSnapshot.volumePercent != local.metrics.volumePercent) ||
+				(gSysSnapshot.volumeMuted != local.metrics.volumeMuted) ||
+				(gSysSnapshot.networkConnected != local.metrics.networkConnected) ||
+				(gSysSnapshot.wifiEnabled != local.metrics.wifiEnabled) ||
+				(gSysSnapshot.networkKind != local.metrics.networkKind) ||
+				(gSysSnapshot.wifiSignal != local.metrics.wifiSignal) ||
+				(strcmp(gSysSnapshot.networkName, local.metrics.networkName) != 0) ||
+				(gSysSnapshot.hasBattery != local.metrics.hasBattery) ||
+				(gSysSnapshot.batteryPercent != local.metrics.batteryPercent) ||
+				(gSysSnapshot.batteryCharging != local.metrics.batteryCharging);
+			gSysSnapshot.volumePercent = local.metrics.volumePercent;
+			gSysSnapshot.volumeMuted = local.metrics.volumeMuted;
+			gSysSnapshot.networkConnected = local.metrics.networkConnected;
+			gSysSnapshot.wifiEnabled = local.metrics.wifiEnabled;
+			gSysSnapshot.networkKind = local.metrics.networkKind;
+			gSysSnapshot.wifiSignal = local.metrics.wifiSignal;
+			snprintf(gSysSnapshot.networkName, sizeof(gSysSnapshot.networkName), "%s", local.metrics.networkName);
+			gSysSnapshot.hasBattery = local.metrics.hasBattery;
+			gSysSnapshot.batteryPercent = local.metrics.batteryPercent;
+			gSysSnapshot.batteryCharging = local.metrics.batteryCharging;
+			if (changed)
+			{
+				gSysSnapshotDirty = true;
+			}
+			pthread_mutex_unlock(&gSysMutex);
+			firstTick = false;
+		}
+
+		struct timespec ts = { 0, 50000000L };
+		nanosleep(&ts, NULL);
 	}
 
 	return NULL;
 }
 
+void veilSystemUpdateConfig(const VeilConfig *config)
+{
+	if (config == NULL)
+	{
+		return;
+	}
+	pthread_mutex_lock(&gSysMutex);
+	snprintf(gAudioBackendPref, sizeof(gAudioBackendPref), "%s", config->audioBackend);
+	snprintf(gNetworkBackendPref, sizeof(gNetworkBackendPref), "%s", config->networkBackend);
+	snprintf(gWifiToggleCmd, sizeof(gWifiToggleCmd), "%s", config->wifiToggleCommand);
+	pthread_mutex_unlock(&gSysMutex);
+}
+
 void veilSystemStartAsync(VeilState *state)
 {
+	veilSystemUpdateConfig(&state->config);
 	veilSystemRefreshClock(state);
 	if (state->config.keyboardLayoutsConfigured)
 	{
@@ -460,9 +475,14 @@ void veilSystemSetVolume(VeilState *state, int percent)
 		percent = 100;
 	}
 
-	char cmd[128];
-	snprintf(cmd, sizeof(cmd), "wpctl set-volume @DEFAULT_AUDIO_SINK@ %d%% 2>/dev/null || pactl set-sink-volume @DEFAULT_SINK@ %d%% 2>/dev/null", percent, percent);
-	veilExecSpawnDetached(cmd);
+	char audioPref[VEIL_NAME_MAX];
+	VeilAudioBackendKind detected;
+	pthread_mutex_lock(&gSysMutex);
+	snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
+	detected = gDetectedAudio;
+	pthread_mutex_unlock(&gSysMutex);
+
+	veilAudioSetVolume(audioPref, detected, percent);
 	state->metrics.volumePercent = percent;
 	state->metrics.volumeMuted = false;
 	gLocalVolGraceUntil = sysNowSec() + 0.45;
@@ -476,7 +496,14 @@ void veilSystemAdjustVolume(VeilState *state, int delta)
 
 void veilSystemToggleMute(VeilState *state)
 {
-	veilExecSpawnDetached("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle 2>/dev/null || pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null");
+	char audioPref[VEIL_NAME_MAX];
+	VeilAudioBackendKind detected;
+	pthread_mutex_lock(&gSysMutex);
+	snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
+	detected = gDetectedAudio;
+	pthread_mutex_unlock(&gSysMutex);
+
+	veilAudioToggleMute(audioPref, detected);
 	state->metrics.volumeMuted = !state->metrics.volumeMuted;
 	gLocalVolGraceUntil = sysNowSec() + 0.45;
 	state->needsRedraw = true;
@@ -484,16 +511,16 @@ void veilSystemToggleMute(VeilState *state)
 
 void veilSystemToggleWifi(VeilState *state)
 {
-	if (state->metrics.wifiEnabled)
-	{
-		veilExecSpawnDetached("nmcli radio wifi off 2>/dev/null");
-		state->metrics.wifiEnabled = false;
-	}
-	else
-	{
-		veilExecSpawnDetached("nmcli radio wifi on 2>/dev/null");
-		state->metrics.wifiEnabled = true;
-	}
+	char netPref[VEIL_NAME_MAX];
+	char toggleCmd[VEIL_CMD_MAX];
+	VeilNetworkBackendKind detected;
+	pthread_mutex_lock(&gSysMutex);
+	snprintf(netPref, sizeof(netPref), "%s", gNetworkBackendPref);
+	snprintf(toggleCmd, sizeof(toggleCmd), "%s", gWifiToggleCmd);
+	detected = gDetectedNetwork;
+	pthread_mutex_unlock(&gSysMutex);
 
+	veilNetworkToggleWifi(netPref, detected, toggleCmd, state->metrics.wifiEnabled);
+	state->metrics.wifiEnabled = !state->metrics.wifiEnabled;
 	state->needsRedraw = true;
 }

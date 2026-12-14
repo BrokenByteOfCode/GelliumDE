@@ -99,6 +99,76 @@ void veilExecSpawnArgv(char *const argv[])
 	waitpid(pid, NULL, 0);
 }
 
+static bool isExecutableFile(const char *path)
+{
+	struct stat st;
+	if (stat(path, &st) != 0)
+	{
+		return false;
+	}
+	if (S_ISDIR(st.st_mode))
+	{
+		return false;
+	}
+	return access(path, X_OK) == 0;
+}
+
+bool veilExecFindInPath(const char *name, char *pathOut, int pathSize)
+{
+	if (pathOut != NULL && pathSize > 0)
+	{
+		pathOut[0] = '\0';
+	}
+	if (name == NULL || name[0] == '\0')
+	{
+		return false;
+	}
+
+	if (strchr(name, '/') != NULL)
+	{
+		if (!isExecutableFile(name))
+		{
+			return false;
+		}
+		if (pathOut != NULL && pathSize > 0)
+		{
+			snprintf(pathOut, (size_t)pathSize, "%s", name);
+		}
+		return true;
+	}
+
+	const char *envPath = getenv("PATH");
+	if (envPath == NULL || envPath[0] == '\0')
+	{
+		envPath = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
+	}
+
+	char pathCopy[4096];
+	snprintf(pathCopy, sizeof(pathCopy), "%s", envPath);
+
+	char *savePtr = NULL;
+	char *dir = strtok_r(pathCopy, ":", &savePtr);
+	while (dir != NULL)
+	{
+		if (dir[0] != '\0')
+		{
+			char candidate[1024];
+			int n = snprintf(candidate, sizeof(candidate), "%s/%s", dir, name);
+			if (n > 0 && (size_t)n < sizeof(candidate) && isExecutableFile(candidate))
+			{
+				if (pathOut != NULL && pathSize > 0)
+				{
+					snprintf(pathOut, (size_t)pathSize, "%s", candidate);
+				}
+				return true;
+			}
+		}
+		dir = strtok_r(NULL, ":", &savePtr);
+	}
+
+	return false;
+}
+
 bool veilExecRunCapture(const char *command, char *output, int outputSize)
 {
 	if (command == NULL || output == NULL || outputSize <= 1)
@@ -128,6 +198,81 @@ bool veilExecRunCapture(const char *command, char *output, int outputSize)
 	output[total] = '\0';
 	int status = pclose(pipe);
 	return status == 0;
+}
+
+bool veilExecRunArgvCapture(char *const argv[], char *output, int outputSize)
+{
+	if (argv == NULL || argv[0] == NULL || output == NULL || outputSize <= 1)
+	{
+		return false;
+	}
+
+	output[0] = '\0';
+	int pipefd[2];
+	if (pipe(pipefd) != 0)
+	{
+		return false;
+	}
+
+	pid_t pid = fork();
+	if (pid < 0)
+	{
+		close(pipefd[0]);
+		close(pipefd[1]);
+		return false;
+	}
+
+	if (pid == 0)
+	{
+		close(pipefd[0]);
+		dup2(pipefd[1], STDOUT_FILENO);
+		close(pipefd[1]);
+		int devnull = open("/dev/null", O_RDWR);
+		if (devnull >= 0)
+		{
+			dup2(devnull, STDIN_FILENO);
+			dup2(devnull, STDERR_FILENO);
+			if (devnull > 2)
+			{
+				close(devnull);
+			}
+		}
+		closeInheritedFds();
+		execvp(argv[0], argv);
+		_exit(127);
+	}
+
+	close(pipefd[1]);
+	size_t total = 0;
+	while (total < (size_t)(outputSize - 1))
+	{
+		ssize_t n = read(pipefd[0], output + total, (size_t)(outputSize - 1) - total);
+		if (n < 0)
+		{
+			if (errno == EINTR)
+			{
+				continue;
+			}
+			break;
+		}
+		if (n == 0)
+		{
+			break;
+		}
+		total += (size_t)n;
+	}
+	output[total] = '\0';
+	close(pipefd[0]);
+
+	int status = 0;
+	while (waitpid(pid, &status, 0) < 0)
+	{
+		if (errno != EINTR)
+		{
+			return false;
+		}
+	}
+	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 static void buildSocketPath(char *pathOut, int pathSize)

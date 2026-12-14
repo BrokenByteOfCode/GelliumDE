@@ -261,7 +261,7 @@ void wmClientManage(WmState *state, Window win, bool isStartupScan)
 		XReparentWindow(state->display, win, c->frame, left, top);
 	}
 	XSelectInput(state->display, win, PropertyChangeMask | StructureNotifyMask | FocusChangeMask);
-	XGrabButton(state->display, AnyButton, AnyModifier, win, True, ButtonPressMask, GrabModeSync, GrabModeAsync, None, None);
+	wmClientUpdateButtonGrabs(state, win, false);
 
 	c->x = initialRect.x;
 	c->y = initialRect.y;

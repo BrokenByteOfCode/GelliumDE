@@ -11,7 +11,7 @@ installer_build()
 	fi
 
 	installer_log CONFIGURE 'Configuring GelliumDE'
-	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${generator_args[@]}"
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -DCMAKE_INSTALL_PREFIX="${PREFIX}" "${generator_args[@]}"
 	installer_log BUILD 'Compiling binaries'
 	cmake --build "${BUILD_DIR}"
 }
@@ -19,9 +19,11 @@ installer_build()
 installer_set_portal_paths()
 {
 	if [[ "${INSTALL_MODE}" == "user" ]]; then
-		PORTAL_SHARE_DIR="${HOME}/.local/share/xdg-desktop-portal"
-		PORTAL_CONFIG_DIR="${HOME}/.config/xdg-desktop-portal"
-		DBUS_SERVICE_DIR="${HOME}/.local/share/dbus-1/services"
+		local data_home="${XDG_DATA_HOME:-${HOME}/.local/share}"
+		local config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+		PORTAL_SHARE_DIR="${data_home}/xdg-desktop-portal"
+		PORTAL_CONFIG_DIR="${config_home}/xdg-desktop-portal"
+		DBUS_SERVICE_DIR="${data_home}/dbus-1/services"
 	else
 		local data_prefix="${PREFIX%/}"
 		if [[ "${data_prefix}" == "/usr/local" ]]; then
@@ -107,9 +109,9 @@ installer_install()
 	installer_prepare_target_privileges
 	installer_log INSTALL "Installing binaries to ${BIN_DIR}"
 	if ((NEEDS_PRIVILEGE)); then
-		installer_run_privileged install -d -m 0755 "${BIN_DIR}"
+		installer_run_privileged install -d -m 0755 "${BIN_DIR}" "${BIN_DIR%/bin}/lib"
 	else
-		install -d -m 0755 "${BIN_DIR}"
+		install -d -m 0755 "${BIN_DIR}" "${BIN_DIR%/bin}/lib"
 	fi
 	installer_install_file "${BUILD_DIR}/gellium-wm" "${BIN_DIR}/gellium-wm" 0755
 	installer_install_file "${BUILD_DIR}/gellium-shell" "${BIN_DIR}/gellium-shell" 0755
@@ -117,6 +119,9 @@ installer_install()
 	installer_install_file "${BUILD_DIR}/gellium-canopener" "${BIN_DIR}/gellium-canopener" 0755
 	installer_install_file "${BUILD_DIR}/gellium-file-manager" "${BIN_DIR}/gellium-file-manager" 0755
 	installer_install_file "${BUILD_DIR}/gellium-locator" "${BIN_DIR}/gellium-locator" 0755
+	if [[ -f "${BUILD_DIR}/gellium-urenium" ]]; then
+		installer_install_file "${BUILD_DIR}/gellium-urenium" "${BIN_DIR}/gellium-urenium" 0755
+	fi
 	installer_install_file "${BUILD_DIR}/src/corban/libcorban.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban.so.0" 0755
 	installer_install_file "${BUILD_DIR}/src/corban/libcorban_x11.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban_x11.so.0" 0755
 	installer_install_file "${BUILD_DIR}/gellium-ctl" "${BIN_DIR}/gellium-ctl" 0755
@@ -193,7 +198,7 @@ installer_install()
 		fi
 		installer_install_file "${session_file}" "${SESSION_DIR}/gellium.desktop" 0644
 	fi
-	mkdir -p "${HOME}/.config/gellium"
+	mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/gellium"
 	installer_log DONE "Installed GelliumDE (${SOURCE_TAG})"
 	if [[ "${INSTALL_MODE}" == "user" ]]; then
 		installer_log PATH "Add ${BIN_DIR} to PATH if it is not already present"
@@ -220,6 +225,7 @@ installer_uninstall()
 		"${BIN_DIR}/gellium-canopener"
 		"${BIN_DIR}/gellium-file-manager"
 		"${BIN_DIR}/gellium-locator"
+		"${BIN_DIR}/gellium-urenium"
 		"${BIN_DIR%/bin}/lib/libcorban.so.0"
 		"${BIN_DIR%/bin}/lib/libcorban_x11.so.0"
 		"${BIN_DIR}/gellium-ctl"
@@ -259,7 +265,11 @@ installer_uninstall()
 				NEEDS_PRIVILEGE=1
 				installer_request_privilege
 			fi
-			installer_run_privileged rm -f "${file_path}"
+			if [[ -d "${file_path}" ]]; then
+				installer_run_privileged rm -rf "${file_path}"
+			else
+				installer_run_privileged rm -f "${file_path}"
+			fi
 		fi
 	done
 	if ((has_installed_files == 0)); then

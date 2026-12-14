@@ -131,6 +131,7 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 		}
 		case MapNotify:
 		{
+			wmCompGhostCancelForWindow(comp, ev->xmap.window);
 			int idx = wmCompFindWindowIndex(comp, ev->xmap.window);
 			if (idx < 0 && ev->xmap.event == comp->root)
 			{
@@ -140,19 +141,47 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 			if (idx >= 0)
 			{
 				WmCompWindow *w = &comp->windows[idx];
+				XWindowAttributes attrs;
+				if (XGetWindowAttributes(comp->display, w->win, &attrs))
+				{
+					w->x = attrs.x;
+					w->y = attrs.y;
+					w->w = attrs.width;
+					w->h = attrs.height;
+					w->borderW = attrs.border_width;
+					w->depth = attrs.depth;
+					w->overrideRedirect = (attrs.override_redirect != 0);
+					w->isInputOnly = (attrs.class == InputOnly);
+				}
+				else
+				{
+					w->overrideRedirect = (ev->xmap.override_redirect != 0);
+				}
 				w->mapped = true;
 				w->pixmapDirty = true;
 				w->needsPixmapRebind = true;
+				w->pixmapRetries = 0;
 				w->damaged = true;
 				w->hasDamageRect = false;
 				if (!w->isInputOnly)
 				{
+					if (w->overrideRedirect)
+					{
+						XSelectInput(comp->display, w->win, PropertyChangeMask);
+					}
 					if (w->damage != None)
 					{
 						XDamageDestroy(comp->display, w->damage);
 					}
 					w->damage = XDamageCreate(comp->display, w->win, XDamageReportBoundingBox);
 					wmCompClassifyWindowRules(state, comp, w);
+					if (w->overrideRedirect && !w->isDock && !w->isLocator && !w->rules.isDesktop)
+					{
+						wmCompRaiseWindowToTop(comp, w->win);
+						XRaiseWindow(comp->display, w->win);
+						idx = wmCompFindWindowIndex(comp, w->win);
+						w = &comp->windows[idx];
+					}
 					if (w->pendingShowAnim)
 					{
 						w->pendingShowAnim = false;
@@ -213,10 +242,30 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 				if (sizeChanged)
 				{
 					wmCompReleaseWindowPixmap(comp, w);
+					w->pixmapRetries = 0;
 				}
-				if (w->overrideRedirect)
+				wmCompMarkWindowDirty(comp, w);
+				if (w->overrideRedirect && w->mapped)
 				{
-					wmCompRestackWindow(comp, ev->xconfigure.window, ev->xconfigure.above);
+					if (ev->xconfigure.above == None)
+					{
+						if (w->rules.isDesktop)
+						{
+							wmCompRestackWindow(comp, ev->xconfigure.window, None);
+						}
+					}
+					else
+					{
+						int aboveIdx = wmCompFindWindowIndex(comp, ev->xconfigure.above);
+						if (aboveIdx >= 0 && comp->windows[aboveIdx].overrideRedirect)
+						{
+							wmCompRestackWindow(comp, ev->xconfigure.window, ev->xconfigure.above);
+						}
+						else if (!w->isDock && !w->isLocator && !w->rules.isDesktop)
+						{
+							wmCompRaiseWindowToTop(comp, w->win);
+						}
+					}
 				}
 			}
 			break;
@@ -384,6 +433,12 @@ bool wmCompHasPendingWork(const WmState *state)
 			return true;
 		}
 		if (w->geomAnimActive)
+		{
+			return true;
+		}
+		if (w->mapped && !w->isInputOnly && w->w > 0 && w->h > 0 &&
+			w->win != comp->unredirectedWin && w->texHandle == NULL &&
+			w->pixmapRetries > 0 && w->pixmapRetries < 12)
 		{
 			return true;
 		}

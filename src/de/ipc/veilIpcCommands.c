@@ -413,6 +413,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "apply-keyboard") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (veilKeyboardLayoutApplyConfig(state))
 		{
 			snprintf(replyOut, (size_t)replySize, "Keyboard layouts applied");
@@ -454,6 +455,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	{
 		VeilRenderMode prevMode = state->config.renderMode;
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -639,6 +641,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-config") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -669,6 +672,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-theme") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -685,6 +689,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-topbar") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		state->needsTopBarRebuild = true;
 		state->needsRedraw = true;
 		snprintf(replyOut, (size_t)replySize, "Top bar synced");
@@ -692,6 +697,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-dock") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		state->needsDockRebuild = true;
 		state->needsRedraw = true;
 		snprintf(replyOut, (size_t)replySize, "Dock synced");
@@ -699,6 +705,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-layout") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -710,6 +717,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-renderer") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -723,6 +731,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "sync-wallpaper") == 0)
 	{
 		veilConfigLoad(&state->config);
+		veilSystemUpdateConfig(&state->config);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");

@@ -225,14 +225,36 @@ static bool parseDesktopFile(const char *path, const char *fileName, VeilAppEntr
 
 	if (terminal)
 	{
-		const char *term = getenv("TERMINAL");
+		const char *term = NULL;
+		char resolvedTerm[256];
+		if (getenv("TERMINAL") != NULL && getenv("TERMINAL")[0] != '\0')
+		{
+			term = getenv("TERMINAL");
+		}
+		else
+		{
+			static const char *const kTerminals[] = {
+				"alacritty", "kitty", "wezterm", "ghostty", "st",
+				"urxvt", "rxvt", "xfce4-terminal", "konsole",
+				"gnome-terminal", "mate-terminal", "lxterminal",
+				"tilix", "terminator", "sakura", "xterm", "uxterm"
+			};
+			for (int i = 0; i < (int)(sizeof(kTerminals) / sizeof(kTerminals[0])); i++)
+			{
+				if (veilExecFindInPath(kTerminals[i], resolvedTerm, (int)sizeof(resolvedTerm)))
+				{
+					term = resolvedTerm;
+					break;
+				}
+			}
+		}
 		if (term == NULL || term[0] == '\0')
 		{
 			term = "xterm";
 		}
 
 		char wrapped[512];
-		snprintf(wrapped, sizeof(wrapped), "%.32s -e %.460s", term, entry->execCmd);
+		snprintf(wrapped, sizeof(wrapped), "%.128s -e %.360s", term, entry->execCmd);
 		snprintf(entry->execCmd, sizeof(entry->execCmd), "%s", wrapped);
 	}
 
@@ -401,24 +423,42 @@ void veilAppsSeedDefaultPins(VeilState *state)
 
 static bool rasterizeSvgWithResvg(const char *svgPath, char *cachedPngOut, int outSize)
 {
-	if (access("/usr/bin/resvg", X_OK) != 0)
+	char toolPath[256];
+	bool useRsvgConvert = false;
+	if (!veilExecFindInPath("resvg", toolPath, (int)sizeof(toolPath)))
 	{
-		return false;
+		if (!veilExecFindInPath("rsvg-convert", toolPath, (int)sizeof(toolPath)))
+		{
+			return false;
+		}
+		useRsvgConvert = true;
 	}
 
+	const char *xdgCache = getenv("XDG_CACHE_HOME");
 	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
+	char cacheDir[VEIL_PATH_MAX];
+	if (xdgCache != NULL && xdgCache[0] == '/')
+	{
+		snprintf(cacheDir, sizeof(cacheDir), "%s", xdgCache);
+		mkdir(cacheDir, 0755);
+		snprintf(cacheDir, sizeof(cacheDir), "%s/gellium", xdgCache);
+		mkdir(cacheDir, 0755);
+		snprintf(cacheDir, sizeof(cacheDir), "%s/gellium/icons", xdgCache);
+		mkdir(cacheDir, 0755);
+	}
+	else if (home != NULL && home[0] != '\0')
+	{
+		snprintf(cacheDir, sizeof(cacheDir), "%s/.cache", home);
+		mkdir(cacheDir, 0755);
+		snprintf(cacheDir, sizeof(cacheDir), "%s/.cache/gellium", home);
+		mkdir(cacheDir, 0755);
+		snprintf(cacheDir, sizeof(cacheDir), "%s/.cache/gellium/icons", home);
+		mkdir(cacheDir, 0755);
+	}
+	else
 	{
 		return false;
 	}
-
-	char cacheDir[VEIL_PATH_MAX];
-	snprintf(cacheDir, sizeof(cacheDir), "%s/.cache", home);
-	mkdir(cacheDir, 0755);
-	snprintf(cacheDir, sizeof(cacheDir), "%s/.cache/gellium", home);
-	mkdir(cacheDir, 0755);
-	snprintf(cacheDir, sizeof(cacheDir), "%s/.cache/gellium/icons", home);
-	mkdir(cacheDir, 0755);
 
 	unsigned long hash = 5381;
 	for (const unsigned char *p = (const unsigned char *)svgPath; *p != '\0'; p++)
@@ -440,7 +480,14 @@ static bool rasterizeSvgWithResvg(const char *svgPath, char *cachedPngOut, int o
 
 	if (pid == 0)
 	{
-		execl("/usr/bin/resvg", "resvg", "-w", "64", "-h", "64", svgPath, cachedPngOut, (char *)NULL);
+		if (useRsvgConvert)
+		{
+			execl(toolPath, "rsvg-convert", "-w", "64", "-h", "64", "-o", cachedPngOut, svgPath, (char *)NULL);
+		}
+		else
+		{
+			execl(toolPath, "resvg", "-w", "64", "-h", "64", svgPath, cachedPngOut, (char *)NULL);
+		}
 		_exit(127);
 	}
 

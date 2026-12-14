@@ -144,6 +144,13 @@ typedef struct
 	bool keyboardPerWindow;
 	char keyboardAltCharKey[VEIL_XKB_OPT_MAX];
 	char keyboardComposeKey[VEIL_XKB_OPT_MAX];
+	char terminalCommand[VEIL_CMD_MAX];
+	char poweroffCommand[VEIL_CMD_MAX];
+	char rebootCommand[VEIL_CMD_MAX];
+	char suspendCommand[VEIL_CMD_MAX];
+	char audioBackend[VEIL_NAME_MAX];
+	char networkBackend[VEIL_NAME_MAX];
+	char wifiToggleCommand[VEIL_CMD_MAX];
 } VeilConfig;
 
 void veilConfigInitDefaults(VeilConfig *config);
@@ -165,6 +172,7 @@ int veilLayoutPairTarget(int current, int previous, int count);
 int veilLayoutCycleNext(int current, int count);
 void veilConfigLoad(VeilConfig *config);
 bool veilConfigSave(const VeilConfig *config);
+void veilConfigGetDir(char *buffer, int bufferSize);
 void veilConfigGetPath(char *buffer, int bufferSize);
 
 #endif

@@ -17,8 +17,10 @@ const char *veilPowerBrightnessBackendLabel(void);
 bool veilPowerReadHardwareBrightness(double *percentOut);
 bool veilPowerSetBrightness(Display *display, Window root, double percent);
 void veilPowerApplyDisplayTimeout(Display *display, int minutes);
-void veilPowerTick(Display *display, int sleepMinutes, double nowSec);
+void veilPowerTick(Display *display, int sleepMinutes, double nowSec, const char *suspendCommand);
 void veilPowerScreenOffNow(Display *display);
-void veilPowerSuspendNow(void);
+void veilPowerSuspendNow(const char *customCommand);
+void veilPowerRebootNow(const char *customCommand);
+void veilPowerPoweroffNow(const char *customCommand);
 
 #endif

@@ -4,6 +4,7 @@
 #include "state/veilConfig.h"
 #include "state/veilTokens.h"
 
+#include "state/veilConfig.h"
 #include <dbus/dbus.h>
 #include <errno.h>
 #include <signal.h>
@@ -469,16 +470,10 @@ static const DBusObjectPathVTable gObjectVTable = {
 
 int main(void)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
+	veilConfigGetPath(gConfigPath, (int)sizeof(gConfigPath));
+	if (gConfigPath[0] == '\0')
 	{
-		fprintf(stderr, "gellium-portal: HOME is unavailable\n");
-		return 1;
-	}
-	int pathLength = snprintf(gConfigPath, sizeof(gConfigPath), "%s/.config/gellium/settings.conf", home);
-	if (pathLength < 0 || (size_t)pathLength >= sizeof(gConfigPath))
-	{
-		fprintf(stderr, "gellium-portal: settings path is too long\n");
+		fprintf(stderr, "gellium-portal: settings path is unavailable\n");
 		return 1;
 	}
 

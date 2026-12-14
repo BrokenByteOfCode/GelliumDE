@@ -455,31 +455,28 @@ static bool runExecWait(char *const argv[])
 
 static void ensureConfigDir(void)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
-	{
-		return;
-	}
-
 	char dirPath[VEIL_PATH_MAX];
-	snprintf(dirPath, sizeof(dirPath), "%s/.config", home);
-	mkdir(dirPath, 0755);
-	snprintf(dirPath, sizeof(dirPath), "%s/.config/gellium", home);
+	veilConfigGetDir(dirPath, (int)sizeof(dirPath));
+
+	char *slash = strrchr(dirPath, '/');
+	if (slash != NULL && slash != dirPath)
+	{
+		*slash = '\0';
+		mkdir(dirPath, 0755);
+		*slash = '/';
+	}
 	mkdir(dirPath, 0755);
 }
 
 static bool writeKeyboardScript(const char *layouts, const char *variants, bool hasVariant, const char *options)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
-	{
-		return false;
-	}
-
 	ensureConfigDir();
 
+	char dirPath[VEIL_PATH_MAX];
+	veilConfigGetDir(dirPath, (int)sizeof(dirPath));
+
 	char path[VEIL_PATH_MAX];
-	snprintf(path, sizeof(path), "%s/.config/gellium/keyboard.sh", home);
+	snprintf(path, sizeof(path), "%.460s/keyboard.sh", dirPath);
 	FILE *file = fopen(path, "w");
 	if (file == NULL)
 	{

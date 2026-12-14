@@ -82,14 +82,11 @@ static void onToggleControl(VeilState *state, int monitorIndex)
 
 static void runUserScriptSync(const char *relPath)
 {
-	const char *home = getenv("HOME");
-	if (home == NULL || home[0] == '\0')
-	{
-		return;
-	}
+	char configDir[VEIL_PATH_MAX];
+	veilConfigGetDir(configDir, (int)sizeof(configDir));
 
 	char path[VEIL_PATH_MAX];
-	snprintf(path, sizeof(path), "%s/.config/gellium/%s", home, relPath);
+	snprintf(path, sizeof(path), "%.460s/%s", configDir, relPath);
 	if (access(path, X_OK) != 0)
 	{
 		return;
@@ -112,8 +109,12 @@ static void handleSystemResume(VeilState *state)
 	struct timespec delay = { 0, 400000000L };
 	nanosleep(&delay, NULL);
 
-	runUserScriptSync("displays.sh");
-	runUserScriptSync("keyboard.sh");
+	const char *sessionInitDone = getenv("GELLIUM_SESSION_INIT_DONE");
+	if (sessionInitDone == NULL || strcmp(sessionInitDone, "1") != 0)
+	{
+		runUserScriptSync("displays.sh");
+		runUserScriptSync("keyboard.sh");
+	}
 
 	veilX11RefreshMonitors(state);
 	veilX11RefreshWindows(state);
@@ -147,8 +148,12 @@ int main(int argc, char **argv)
 	VeilState state;
 	veilStateInit(&state);
 
-	runUserScriptSync("displays.sh");
-	runUserScriptSync("keyboard.sh");
+	const char *sessionInitDone = getenv("GELLIUM_SESSION_INIT_DONE");
+	if (sessionInitDone == NULL || strcmp(sessionInitDone, "1") != 0)
+	{
+		runUserScriptSync("displays.sh");
+		runUserScriptSync("keyboard.sh");
+	}
 
 	ssize_t exeLen = readlink("/proc/self/exe", state.executablePath, sizeof(state.executablePath) - 1);
 	if (exeLen > 0)
@@ -434,7 +439,7 @@ int main(int argc, char **argv)
 		{
 			lastClockTick = now;
 			veilSystemRefreshClock(&state);
-			veilPowerTick(state.display, state.config.sleepMinutes, now);
+			veilPowerTick(state.display, state.config.sleepMinutes, now, state.config.suspendCommand);
 			state.needsRedraw = true;
 		}
 

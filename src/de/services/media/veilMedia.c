@@ -407,8 +407,13 @@ static bool isGenericStreamName(const char *name)
 
 static bool queryPactlStreams(VeilMediaInfo *out)
 {
+	if (!veilExecFindInPath("pactl", NULL, 0))
+	{
+		return false;
+	}
 	char buf[16384];
-	if (!veilExecRunCapture("pactl list sink-inputs 2>/dev/null", buf, (int)sizeof(buf)))
+	char *const argv[] = { "pactl", "list", "sink-inputs", NULL };
+	if (!veilExecRunArgvCapture(argv, buf, (int)sizeof(buf)))
 	{
 		return false;
 	}

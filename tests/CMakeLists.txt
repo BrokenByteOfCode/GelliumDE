@@ -17,6 +17,19 @@ target_link_libraries(test_config PRIVATE corban_base)
 target_compile_options(test_config PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME config_tokens_anim COMMAND test_config)
 
+add_executable(test_system_backends
+	unit/testSystemBackends.c
+	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioBackend.c"
+	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilNetworkBackend.c"
+)
+target_include_directories(test_system_backends PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/de"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(test_system_backends PRIVATE corban_base)
+target_compile_options(test_system_backends PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+add_test(NAME system_backends COMMAND test_system_backends)
+
 add_executable(test_display
 	unit/testDisplay.c
 	"${CMAKE_SOURCE_DIR}/src/de/services/display/veilDisplay.c"
