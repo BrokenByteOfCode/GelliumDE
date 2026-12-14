@@ -491,6 +491,42 @@ bool veilDockActivateSlot(VeilState *state, int monitorIndex, int slotOneBased, 
 	return false;
 }
 
+static bool isMonitorFullscreen(const VeilState *state, int monitorIndex)
+{
+	if (state == NULL || monitorIndex < 0 || monitorIndex >= state->monitorCount)
+	{
+		return false;
+	}
+	const VeilMonitor *mon = &state->monitors[monitorIndex];
+	for (int i = 0; i < state->clientCount; i++)
+	{
+		const VeilClientWindow *c = &state->clients[i];
+		if (!c->viewable || c->minimized)
+		{
+			continue;
+		}
+		int cx = c->x + c->width / 2;
+		int cy = c->y + c->height / 2;
+		if (cx < mon->x || cx >= mon->x + mon->width || cy < mon->y || cy >= mon->y + mon->height)
+		{
+			continue;
+		}
+		if (c->fullscreen)
+		{
+			return true;
+		}
+		if (c->xid == state->activeWindow &&
+			c->x <= mon->x + 2 &&
+			c->y <= mon->y + 2 &&
+			c->x + c->width >= mon->x + mon->width - 2 &&
+			c->y + c->height >= mon->y + mon->height - 2)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool veilDockUpdate(VeilState *state, double dt)
 {
 	if (state->config.dockPlacement == VEIL_DOCK_FOLLOW_CURSOR &&
@@ -570,8 +606,23 @@ bool veilDockUpdate(VeilState *state, double dt)
 
 		bool locatorHere = veilIpcIsLocatorOpen(state) && veilIpcLocatorMonitor(state) == dock->monitorIndex;
 		bool menuPinned = menuOnThisDock || dock->dragActive || locatorHere || gSuperHintsVisible;
+		bool fullscreenHere = isMonitorFullscreen(state, dock->monitorIndex);
+		if (fullscreenHere != dock->fullscreenSuppressed)
+		{
+			animating = true;
+		}
+		dock->fullscreenSuppressed = fullscreenHere;
+
 		double prevTarget = dock->hideSpring.target;
-		if (gDockBootHidden)
+		if (fullscreenHere)
+		{
+			dock->hideSpring.target = 1.0;
+			dock->hideSpring.value = 1.0;
+			dock->hideSpring.velocity = 0.0;
+			dock->pointerInside = false;
+			dock->hoveredIndex = -1;
+		}
+		else if (gDockBootHidden)
 		{
 			dock->hideSpring.target = 1.0;
 		}
@@ -613,9 +664,16 @@ bool veilDockUpdate(VeilState *state, double dt)
 			dock->locatorRaiseTicks--;
 		}
 
-		if ((prevTarget > 0.5 && dock->hideSpring.target < 0.5 && dock->win != None) || ((raiseForLocator || dock->dragActive) && dock->win != None))
+		bool shouldRaise = !fullscreenHere && dock->win != None && (
+			(prevTarget > 0.5 && dock->hideSpring.target < 0.5) ||
+			(dock->hideSpring.target < 0.5 && state->activeWindow != dock->lastRaisedActiveWin) ||
+			raiseForLocator ||
+			dock->dragActive
+		);
+		if (shouldRaise)
 		{
 			XRaiseWindow(state->display, dock->win);
+			dock->lastRaisedActiveWin = state->activeWindow;
 		}
 
 		if (gDockEntranceActive)
@@ -783,8 +841,9 @@ bool veilDockHandleEvent(VeilState *state, const XEvent *ev)
 
 	if (ev->type == EnterNotify)
 	{
-		if (veilDockMenuIsOpen())
+		if (dock->fullscreenSuppressed || dock->hideSpring.value > 0.65 || veilDockMenuIsOpen())
 		{
+			dock->hoveredIndex = -1;
 			return true;
 		}
 		dock->pointerInside = true;
@@ -807,8 +866,9 @@ bool veilDockHandleEvent(VeilState *state, const XEvent *ev)
 
 	if (ev->type == MotionNotify)
 	{
-		if (veilDockMenuIsOpen())
+		if (dock->fullscreenSuppressed || dock->hideSpring.value > 0.65 || veilDockMenuIsOpen())
 		{
+			dock->hoveredIndex = -1;
 			return true;
 		}
 		dock->pointerInside = true;
@@ -861,6 +921,11 @@ bool veilDockHandleEvent(VeilState *state, const XEvent *ev)
 
 	if (ev->type == ButtonPress)
 	{
+		if (dock->fullscreenSuppressed || dock->hideSpring.value > 0.65)
+		{
+			dock->hoveredIndex = -1;
+			return true;
+		}
 		int itemCount = dock->itemCount;
 		VeilDockItem *items = dock->items;
 		int hit = dock->hoveredIndex;
@@ -902,6 +967,10 @@ bool veilDockHandleEvent(VeilState *state, const XEvent *ev)
 
 	if (ev->type == ButtonRelease && ev->xbutton.button == Button1)
 	{
+		if (dock->fullscreenSuppressed && dock->dragIndex < 0)
+		{
+			return true;
+		}
 		if (dock->dragIndex >= 0 && dock->dragIndex < dock->itemCount)
 		{
 			int hit = dock->dragIndex;

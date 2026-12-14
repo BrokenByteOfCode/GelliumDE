@@ -58,6 +58,9 @@ typedef struct
 	bool hasBlurProp;
 	bool locatorWasHere;
 	int locatorRaiseTicks;
+	bool fullscreenSuppressed;
+	bool inputShapeEmpty;
+	Window lastRaisedActiveWin;
 	VeilCursorKind lastCursor;
 } DockInstance;
 

@@ -48,13 +48,30 @@ static void updateDockBlurRect(VeilState *state, DockInstance *dock, int x, int 
 	XChangeProperty(state->display, dock->win, blurAtom, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)vals, 5);
 }
 
+static void clearDockInputShape(VeilState *state, DockInstance *dock)
+{
+	if (dock->inputShapeEmpty)
+	{
+		return;
+	}
+	dock->inputShapeEmpty = true;
+	dock->lastShapeX = -1;
+	dock->lastShapeY = -1;
+	dock->lastShapeW = -1;
+	dock->lastShapeH = -1;
+	XserverRegion region = XFixesCreateRegion(state->display, NULL, 0);
+	XFixesSetWindowShapeRegion(state->display, dock->win, ShapeInput, 0, 0, region);
+	XFixesDestroyRegion(state->display, region);
+}
+
 static void updateDockInputShape(VeilState *state, DockInstance *dock, int x, int y, int w, int h)
 {
-	if (x == dock->lastShapeX && y == dock->lastShapeY && w == dock->lastShapeW && h == dock->lastShapeH)
+	if (!dock->inputShapeEmpty && x == dock->lastShapeX && y == dock->lastShapeY && w == dock->lastShapeW && h == dock->lastShapeH)
 	{
 		return;
 	}
 
+	dock->inputShapeEmpty = false;
 	dock->lastShapeX = x;
 	dock->lastShapeY = y;
 	dock->lastShapeW = w;
@@ -169,6 +186,14 @@ void veilDockRenderInstance(VeilState *state, DockInstance *dock)
 	}
 
 	veilCanvasClear(c, (VeilColor){ 0.0, 0.0, 0.0, 0.0 });
+
+	if (dock->fullscreenSuppressed || dock->formSpring.value <= 0.01)
+	{
+		clearDockInputShape(state, dock);
+		updateDockBlurRect(state, dock, 0, 0, 0, 0, 0);
+		veilRenderTargetEnd(dock->target, c);
+		return;
+	}
 
 	const VeilTokens *t = &state->tokens;
 	double baseSize = (double)state->config.dockIconSize;
