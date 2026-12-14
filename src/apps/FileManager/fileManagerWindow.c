@@ -26,6 +26,7 @@ void fmNavigateToDir(VeilState *state, FmApp *app, const char *path, bool pushHi
 	}
 	app->statusMessage[0] = '\0';
 	app->statusIsError = false;
+	veilUiMenuClose(&app->contextMenu, state->config.reducedMotion);
 	veilInputSetText(&app->pathInput, app->model.currentDir);
 	fmAutocompleteClose(&app->autocomplete);
 	veilScrollSetBounds(&app->scroll, 0.0);
@@ -55,6 +56,7 @@ void fmWindowInit(VeilState *state, FmApp *app)
 	app->lastCursor = VEIL_CURSOR_DEFAULT;
 
 	fmAutocompleteInit(&app->autocomplete);
+	veilUiMenuInit(&app->contextMenu);
 	veilScrollInit(&app->scroll, 0.22);
 	veilSpringInit(&app->mobilePlacesSlide, 0.0, 460.0, 44.0);
 	veilSpringInit(&app->previewSlide, 0.0, 420.0, 40.0);
@@ -233,6 +235,7 @@ bool fmWindowUpdate(VeilState *state, FmApp *app, double dt)
 	active |= veilSpringStep(&app->viewModeAnim, dt, reduced);
 	active |= veilSpringStep(&app->hiddenSwitchAnim, dt, reduced);
 	active |= veilSpringStep(&app->dirTransition, dt, reduced);
+	active |= veilUiMenuUpdate(&app->contextMenu, dt, reduced);
 	active |= veilInputUpdate(&app->pathInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->filterInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->promptInput, dt, reduced, nowSec);
@@ -379,9 +382,13 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 		{
 			double mx = (double)ev->xbutton.x / s;
 			double my = (double)ev->xbutton.y / s;
-			fmUpdateHoverAndCursor(state, app, mx, my);
+			app->lastEventTime = ev->xbutton.time;
 			if (ev->xbutton.button == Button4 || ev->xbutton.button == Button5)
 			{
+				if (app->contextMenu.open)
+				{
+					veilUiMenuClose(&app->contextMenu, state->config.reducedMotion);
+				}
 				FmLayout lay = fmComputeLayout(app);
 				double maxScroll = fmTotalContentHeight(app, &lay) - lay.listRect.h;
 				veilScrollSetBounds(&app->scroll, maxScroll > 0.0 ? maxScroll : 0.0);
@@ -395,7 +402,28 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 			}
 			else if (ev->xbutton.button == Button1)
 			{
+				fmUpdateHoverAndCursor(state, app, mx, my);
 				fmHandleLeftClick(state, app, &ev->xbutton, mx, my, nowSec);
+			}
+			else if (ev->xbutton.button == Button3)
+			{
+				if (app->contextMenu.open)
+				{
+					int actionId = -1;
+					VeilUiMenuMouseResult res = veilUiMenuHandleMouseDown(&app->contextMenu, mx, my, state->config.reducedMotion, &actionId);
+					if (res == VEIL_MENU_MOUSE_OUTSIDE_DISMISSED)
+					{
+						fmOpenContextMenuAt(state, app, mx, my, false);
+					}
+					else
+					{
+						fmRender(state, app);
+					}
+				}
+				else
+				{
+					fmOpenContextMenuAt(state, app, mx, my, false);
+				}
 			}
 			else if (ev->xbutton.button == 8 && fmModelGoBack(&app->model))
 			{

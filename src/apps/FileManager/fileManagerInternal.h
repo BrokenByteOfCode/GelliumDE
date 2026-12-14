@@ -3,7 +3,6 @@
 
 #include "fileManagerAutocomplete.h"
 #include "fileManagerCore.h"
-#include "fileManagerIcons.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "state/veilState.h"
@@ -119,6 +118,11 @@ typedef struct
 	char previewPath[FM_PATH_MAX];
 	char statusMessage[192];
 	bool statusIsError;
+
+	VeilUiMenu contextMenu;
+	char contextTargetPath[FM_PATH_MAX];
+	bool contextTargetIsDir;
+	Time lastEventTime;
 } FmApp;
 
 typedef struct
@@ -169,6 +173,9 @@ typedef struct
 FmLayout fmComputeLayout(const FmApp *app);
 void fmUpdatePreview(FmApp *app);
 void fmRender(VeilState *state, FmApp *app);
+void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
+void fmRenderInspector(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
+void fmRenderAutocomplete(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay);
 void fmEnsureVisible(FmApp *app, int visibleIdx, bool reducedMotion);
 double fmTotalContentHeight(const FmApp *app, const FmLayout *lay);
 int fmHitTestEntry(const FmApp *app, const FmLayout *lay, double mx, double my);
@@ -187,5 +194,9 @@ void fmConfirmPrompt(VeilState *state, FmApp *app);
 void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my);
 void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, double mx, double my, double nowSec);
 void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev);
+void fmSetStatus(FmApp *app, const char *msg, bool isError);
+void fmOpenContextMenuAt(VeilState *state, FmApp *app, double mx, double my, bool fromKeyboard);
+void fmExecuteContextMenuAction(VeilState *state, FmApp *app, int actionId, Time evTime);
+bool fmOpenTerminalInDir(const char *dirPath);
 
 #endif

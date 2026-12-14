@@ -183,6 +183,47 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 	double nowSec = veilAnimNowSec();
 	bool ctrl = (kev.state & ControlMask) != 0;
 	bool alt = (kev.state & Mod1Mask) != 0;
+	bool shift = (kev.state & ShiftMask) != 0;
+
+	if (app->contextMenu.open)
+	{
+		int actionId = -1;
+		bool handled = false;
+		if (sym == XK_Escape)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ESCAPE, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Up)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_UP, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Down)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_DOWN, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Home)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_HOME, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_End)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_END, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Return || sym == XK_KP_Enter)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ENTER, state->config.reducedMotion, &actionId);
+		}
+		if (actionId > 0)
+		{
+			fmExecuteContextMenuAction(state, app, actionId, kev.time);
+			return;
+		}
+		if (handled)
+		{
+			fmRender(state, app);
+			return;
+		}
+	}
 
 	if (ctrl && (sym == XK_l || sym == XK_L))
 	{
@@ -418,6 +459,11 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		return;
 	}
 
+	if (sym == XK_Menu || (sym == XK_F10 && shift))
+	{
+		fmOpenContextMenuAt(state, app, 0.0, 0.0, true);
+		return;
+	}
 	if (sym == XK_Return || sym == XK_KP_Enter)
 	{
 		if (app->model.focusedVisibleIndex >= 0)

@@ -4,81 +4,7 @@
 
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
-#include <X11/keysym.h>
-#include <math.h>
-#include <stdio.h>
 #include <string.h>
-
-static bool pointIn(VeilRect r, double mx, double my)
-{
-	return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
-}
-
-void canOpenerSyncInputs(VeilState *state, CanOpenerApp *app)
-{
-	double nowSec = veilAnimNowSec();
-	veilInputSetFocus(&app->pathInput, app->focus == CO_FOCUS_PATH, nowSec, state->config.reducedMotion);
-	veilInputSetFocus(&app->nameInput, app->focus == CO_FOCUS_NAME, nowSec, state->config.reducedMotion);
-}
-
-void canOpenerNavigateToDir(VeilState *state, CanOpenerApp *app, const char *path)
-{
-	if (!canOpenerModelLoadDir(&app->model, path))
-	{
-		snprintf(app->statusMessage, sizeof(app->statusMessage), corbanI18nGetCurrent("Cannot open folder: %s"), path);
-		return;
-	}
-	app->statusMessage[0] = '\0';
-	veilInputSetText(&app->pathInput, app->model.currentDir);
-	veilScrollSetBounds(&app->scroll, 0.0);
-	app->scroll.position = 0.0;
-	app->scroll.target = 0.0;
-	app->hoveredRow = -1;
-	canOpenerUpdatePreview(app);
-	canOpenerRender(state, app);
-}
-
-void canOpenerConfirm(CanOpenerApp *app)
-{
-	if (app->model.mode == CAN_OPENER_MODE_SAVE)
-	{
-		if (!canOpenerValidateSaveName(app->nameInput.text))
-		{
-			snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", corbanI18nGetCurrent("Enter a valid filename without '/'."));
-			return;
-		}
-		app->accepted = true;
-		app->running = false;
-		return;
-	}
-
-	if (app->model.mode == CAN_OPENER_MODE_DIR)
-	{
-		app->accepted = true;
-		app->running = false;
-		return;
-	}
-
-	int selIdx = -1;
-	int selCount = 0;
-	for (int i = 0; i < app->model.entryCount; i++)
-	{
-		if (app->model.entries[i].selected)
-		{
-			selIdx = i;
-			selCount++;
-		}
-	}
-	if (selCount == 1 && selIdx >= 0 && app->model.entries[selIdx].isDir)
-	{
-		return;
-	}
-	if (selCount > 0)
-	{
-		app->accepted = true;
-		app->running = false;
-	}
-}
 
 void canOpenerWindowInit(VeilState *state, CanOpenerApp *app)
 {
@@ -89,12 +15,17 @@ void canOpenerWindowInit(VeilState *state, CanOpenerApp *app)
 	app->hoveredPlace = -1;
 	app->hoveredRow = -1;
 	app->hoveredBtn = -1;
+	app->hoveredNewFolderBtn = -1;
 	app->lastClickIdx = -1;
 	app->lastCursor = VEIL_CURSOR_DEFAULT;
+
+	veilUiMenuInit(&app->contextMenu);
 	veilScrollInit(&app->scroll, 0.22);
 	veilSpringInit(&app->mobilePlacesSlide, 0.0, 460.0, 44.0);
+	veilSpringInit(&app->hiddenSwitchAnim, app->model.showHidden ? 1.0 : 0.0, 480.0, 44.0);
+	veilSpringInit(&app->newFolderSlide, 0.0, 460.0, 42.0);
 
-	veilInputInit(&app->pathInput, VEIL_INPUT_STYLE_FIELD, "/path/to/folder");
+	veilInputInit(&app->pathInput, VEIL_INPUT_STYLE_FIELD, corbanI18nGetCurrent("/path/to/folder"));
 	app->pathInput.monospace = true;
 	app->pathInput.fontSize = 11.5;
 	app->pathInput.maxLength = CAN_OPENER_PATH_MAX - 1;
@@ -104,11 +35,16 @@ void canOpenerWindowInit(VeilState *state, CanOpenerApp *app)
 	app->nameInput.fontSize = 12.5;
 	app->nameInput.maxLength = CAN_OPENER_NAME_MAX - 1;
 
+	veilInputInit(&app->newFolderInput, VEIL_INPUT_STYLE_FIELD, corbanI18nGetCurrent("New folder name..."));
+	app->newFolderInput.fontSize = 12.0;
+	app->newFolderInput.maxLength = CAN_OPENER_NAME_MAX - 1;
+
 	if (state->renderer != NULL)
 	{
 		VeilFont *font = veilRendererGetFont(state->renderer);
 		veilInputSetFont(&app->pathInput, font, state->tokens.monoFamily);
 		veilInputSetFont(&app->nameInput, font, state->tokens.fontFamily);
+		veilInputSetFont(&app->newFolderInput, font, state->tokens.fontFamily);
 	}
 
 	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
@@ -234,42 +170,18 @@ bool canOpenerWindowUpdate(VeilState *state, CanOpenerApp *app, double dt)
 	bool reduced = state->config.reducedMotion;
 	double nowSec = veilAnimNowSec();
 	app->mobilePlacesSlide.target = app->mobileShowPlaces ? 1.0 : 0.0;
+	app->hiddenSwitchAnim.target = app->model.showHidden ? 1.0 : 0.0;
+	app->newFolderSlide.target = app->newFolderOpen ? 1.0 : 0.0;
+
 	bool active = veilScrollUpdate(&app->scroll, dt, reduced);
 	active |= veilSpringStep(&app->mobilePlacesSlide, dt, reduced);
+	active |= veilSpringStep(&app->hiddenSwitchAnim, dt, reduced);
+	active |= veilSpringStep(&app->newFolderSlide, dt, reduced);
+	active |= veilUiMenuUpdate(&app->contextMenu, dt, reduced);
 	active |= veilInputUpdate(&app->pathInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->nameInput, dt, reduced, nowSec);
+	active |= veilInputUpdate(&app->newFolderInput, dt, reduced, nowSec);
 	return active;
-}
-
-static void updateCursor(VeilState *state, CanOpenerApp *app, double mx, double my)
-{
-	CanOpenerLayout lay = canOpenerComputeLayout(app);
-	VeilCursorKind next = VEIL_CURSOR_DEFAULT;
-
-	if (app->pathInput.dragging || app->nameInput.dragging)
-	{
-		next = VEIL_CURSOR_TEXT;
-	}
-	else if (pointIn(lay.pathRect, mx, my))
-	{
-		int c = veilInputCursorKindAt(&app->pathInput, lay.pathRect, mx, my);
-		next = (c == 1) ? VEIL_CURSOR_HAND : VEIL_CURSOR_TEXT;
-	}
-	else if (app->model.mode == CAN_OPENER_MODE_SAVE && pointIn(lay.nameRect, mx, my))
-	{
-		int c = veilInputCursorKindAt(&app->nameInput, lay.nameRect, mx, my);
-		next = (c == 1) ? VEIL_CURSOR_HAND : VEIL_CURSOR_TEXT;
-	}
-	else if (app->hoveredPlace >= 0 || app->hoveredRow >= 0 || app->hoveredBtn >= 0 || app->hoveredHidden || app->hoveredUp || app->hoveredNavBtn)
-	{
-		next = VEIL_CURSOR_HAND;
-	}
-
-	if (next != app->lastCursor)
-	{
-		app->lastCursor = next;
-		veilX11SetWindowCursor(state, app->win, next);
-	}
 }
 
 static bool canGoBack(const CanOpenerApp *app)
@@ -305,6 +217,12 @@ static bool navigateBack(VeilState *state, CanOpenerApp *app)
 static void handleButtonPress(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 {
 	CanOpenerLayout lay = canOpenerComputeLayout(app);
+	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
+	double mx = (double)ev->xbutton.x / s;
+	double my = (double)ev->xbutton.y / s;
+	double nowSec = veilAnimNowSec();
+	app->lastEventTime = ev->xbutton.time;
+
 	if (ev->xbutton.button == 8)
 	{
 		navigateBack(state, app);
@@ -312,14 +230,39 @@ static void handleButtonPress(VeilState *state, CanOpenerApp *app, const XEvent 
 	}
 	if (ev->xbutton.button == Button4 || ev->xbutton.button == Button5)
 	{
+		if (app->contextMenu.open)
+		{
+			veilUiMenuClose(&app->contextMenu, state->config.reducedMotion);
+		}
 		double totalH = (double)app->model.entryCount * CO_ROW_H;
 		double maxS = totalH - lay.listRect.h;
 		veilScrollSetBounds(&app->scroll, maxS > 0.0 ? maxS : 0.0);
 		int dir = ev->xbutton.button == Button4 ? -1 : 1;
-		if (veilScrollWheel(&app->scroll, dir, CO_ROW_H * 2.0, veilAnimNowSec()) && state->config.reducedMotion)
+		if (veilScrollWheel(&app->scroll, dir, CO_ROW_H * 2.0, nowSec) && state->config.reducedMotion)
 		{
 			veilScrollUpdate(&app->scroll, 0.0, true);
 			canOpenerRender(state, app);
+		}
+		return;
+	}
+	if (ev->xbutton.button == Button3)
+	{
+		if (app->contextMenu.open)
+		{
+			int actionId = -1;
+			VeilUiMenuMouseResult res = veilUiMenuHandleMouseDown(&app->contextMenu, mx, my, state->config.reducedMotion, &actionId);
+			if (res == VEIL_MENU_MOUSE_OUTSIDE_DISMISSED)
+			{
+				canOpenerOpenContextMenuAt(state, app, mx, my, false);
+			}
+			else
+			{
+				canOpenerRender(state, app);
+			}
+		}
+		else
+		{
+			canOpenerOpenContextMenuAt(state, app, mx, my, false);
 		}
 		return;
 	}
@@ -328,14 +271,10 @@ static void handleButtonPress(VeilState *state, CanOpenerApp *app, const XEvent 
 		return;
 	}
 
-	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
-	double mx = (double)ev->xbutton.x / s;
-	double my = (double)ev->xbutton.y / s;
-	double nowSec = veilAnimNowSec();
-	bool shift = (ev->xbutton.state & ShiftMask) != 0;
-	bool multiMod = ((ev->xbutton.state & ControlMask) != 0) || shift;
-
-	if ((mx <= 20.0 || mx >= (double)app->winW - 20.0) && !pointIn(lay.navBtn, mx, my) && canGoBack(app))
+	if (!app->contextMenu.open &&
+		(mx <= 20.0 || mx >= (double)app->winW - 20.0) &&
+		!veilUiRectContains(lay.navBtn, mx, my) &&
+		canGoBack(app))
 	{
 		app->backGestureActive = true;
 		app->backGestureEdge = (mx <= 20.0) ? -1 : 1;
@@ -345,133 +284,17 @@ static void handleButtonPress(VeilState *state, CanOpenerApp *app, const XEvent 
 		return;
 	}
 
-	bool cleared = false;
-	if (veilInputMouseDown(&app->pathInput, lay.pathRect, mx, my, shift, nowSec, state->config.reducedMotion, &cleared))
-	{
-		app->focus = CO_FOCUS_PATH;
-		canOpenerSyncInputs(state, app);
-		canOpenerRender(state, app);
-		return;
-	}
-	if (app->model.mode == CAN_OPENER_MODE_SAVE && veilInputMouseDown(&app->nameInput, lay.nameRect, mx, my, shift, nowSec, state->config.reducedMotion, &cleared))
-	{
-		app->focus = CO_FOCUS_NAME;
-		canOpenerSyncInputs(state, app);
-		canOpenerRender(state, app);
-		return;
-	}
-
-	app->focus = CO_FOCUS_LIST;
-	canOpenerSyncInputs(state, app);
-
-	if (pointIn(lay.upBtn, mx, my))
-	{
-		if (canOpenerModelGoParent(&app->model))
-		{
-			veilInputSetText(&app->pathInput, app->model.currentDir);
-			app->scroll.position = 0.0;
-			app->scroll.target = 0.0;
-			canOpenerRender(state, app);
-		}
-		return;
-	}
-	if (pointIn(lay.hiddenRect, mx, my))
-	{
-		app->model.showHidden = !app->model.showHidden;
-		canOpenerNavigateToDir(state, app, app->model.currentDir);
-		return;
-	}
-	if (pointIn(lay.navBtn, mx, my))
-	{
-		app->mobileShowPlaces = !app->mobileShowPlaces;
-		canOpenerWindowUpdate(state, app, 0.008);
-		canOpenerRender(state, app);
-		updateCursor(state, app, mx, my);
-		return;
-	}
-
-	if (pointIn(lay.cancelBtn, mx, my))
-	{
-		app->accepted = false;
-		app->running = false;
-		return;
-	}
-	if (pointIn(lay.acceptBtn, mx, my))
-	{
-		canOpenerConfirm(app);
-		canOpenerRender(state, app);
-		return;
-	}
-
-	if (lay.mobile && app->mobileShowPlaces)
-	{
-		for (int i = 0; i < app->model.placeCount; i++)
-		{
-			double py = 60.0 + (double)i * 36.0;
-			if (mx >= 10.0 && mx <= lay.sidebarW - 10.0 && my >= py && my <= py + 30.0)
-			{
-				app->mobileShowPlaces = false;
-				canOpenerWindowUpdate(state, app, 0.008);
-				canOpenerNavigateToDir(state, app, app->model.places[i].path);
-				return;
-			}
-		}
-		return;
-	}
-
-	if (!lay.mobile && lay.sidebarW > 0.0 && mx >= 10.0 && mx <= lay.sidebarW - 10.0)
-	{
-		double placesTop = lay.mobile ? 60.0 : 46.0;
-		for (int i = 0; i < app->model.placeCount; i++)
-		{
-			double py = placesTop + (double)i * 36.0;
-			if (my >= py && my <= py + 30.0)
-			{
-				app->mobileShowPlaces = false;
-				canOpenerNavigateToDir(state, app, app->model.places[i].path);
-				return;
-			}
-		}
-	}
-
-	if (pointIn(lay.listRect, mx, my))
-	{
-		double ly = (my - lay.listRect.y - 2.0) + app->scroll.position;
-		int idx = (int)floor(ly / CO_ROW_H);
-		if (idx >= 0 && idx < app->model.entryCount)
-		{
-			bool isDouble = (idx == app->lastClickIdx && (nowSec - app->lastClickTime) < 0.38);
-			app->lastClickIdx = idx;
-			app->lastClickTime = nowSec;
-			canOpenerModelToggleSelect(&app->model, idx, multiMod);
-			canOpenerUpdatePreview(app);
-			if (app->model.mode == CAN_OPENER_MODE_SAVE && !app->model.entries[idx].isDir)
-			{
-				veilInputSetText(&app->nameInput, app->model.entries[idx].name);
-			}
-			if (isDouble)
-			{
-				if (app->model.entries[idx].isDir)
-				{
-					char nextDir[CAN_OPENER_PATH_MAX];
-					snprintf(nextDir, sizeof(nextDir), "%s", app->model.entries[idx].fullPath);
-					canOpenerNavigateToDir(state, app, nextDir);
-					return;
-				}
-				if (app->model.mode == CAN_OPENER_MODE_OPEN || app->model.mode == CAN_OPENER_MODE_SAVE)
-				{
-					canOpenerConfirm(app);
-				}
-			}
-			canOpenerRender(state, app);
-		}
-	}
+	canOpenerHandleLeftClick(state, app, &ev->xbutton, mx, my, nowSec);
 }
 
 void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 {
 	double nowSec = veilAnimNowSec();
-	VeilInput *activeIn = app->focus == CO_FOCUS_PATH ? &app->pathInput : (app->focus == CO_FOCUS_NAME ? &app->nameInput : NULL);
+	VeilInput *activeIn = NULL;
+	if (app->focus == CO_FOCUS_PATH) { activeIn = &app->pathInput; }
+	else if (app->focus == CO_FOCUS_NAME) { activeIn = &app->nameInput; }
+	else if (app->focus == CO_FOCUS_NEW_FOLDER && app->newFolderOpen) { activeIn = &app->newFolderInput; }
+
 	bool pasteChanged = false;
 	if (veilInputX11HandleSelectionEvent(state->display, ev, activeIn, nowSec, &pasteChanged))
 	{
@@ -493,14 +316,8 @@ void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEven
 		int nh = ev->xconfigure.height;
 		int logW = (int)((double)nw / s + 0.5);
 		int logH = (int)((double)nh / s + 0.5);
-		if (logW < 1)
-		{
-			logW = 1;
-		}
-		if (logH < 1)
-		{
-			logH = 1;
-		}
+		if (logW < 1) { logW = 1; }
+		if (logH < 1) { logH = 1; }
 		if (nw > 0 && nh > 0 && (logW != app->winW || logH != app->winH))
 		{
 			app->winW = logW;
@@ -536,6 +353,17 @@ void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEven
 	{
 		canOpenerHandleKey(state, app, ev);
 	}
+	else if (ev->type == LeaveNotify)
+	{
+		app->hoveredPlace = -1;
+		app->hoveredRow = -1;
+		app->hoveredBtn = -1;
+		app->hoveredNewFolderBtn = -1;
+		app->hoveredHidden = false;
+		app->hoveredUp = false;
+		app->hoveredNavBtn = false;
+		canOpenerRender(state, app);
+	}
 	else if (ev->type == ButtonRelease && ev->xbutton.button == Button1)
 	{
 		if (app->backGestureActive)
@@ -555,100 +383,21 @@ void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEven
 		}
 		veilInputMouseUp(&app->pathInput);
 		veilInputMouseUp(&app->nameInput);
+		veilInputMouseUp(&app->newFolderInput);
 	}
 	else if (ev->type == MotionNotify)
 	{
-		CanOpenerLayout lay = canOpenerComputeLayout(app);
 		double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
 		double mx = (double)ev->xmotion.x / s;
 		double my = (double)ev->xmotion.y / s;
 		if (app->backGestureActive)
 		{
 			double delta = (app->backGestureEdge < 0) ? (mx - app->backGestureStartX) : (app->backGestureStartX - mx);
-			double p = delta / 72.0;
-			if (p < 0.0)
-			{
-				p = 0.0;
-			}
-			if (p > 1.0)
-			{
-				p = 1.0;
-			}
-			app->backGestureProgress = p;
+			app->backGestureProgress = veilClamp(delta / 72.0, 0.0, 1.0);
 			canOpenerRender(state, app);
 			return;
 		}
-		int prevPlace = app->hoveredPlace;
-		int prevRow = app->hoveredRow;
-		int prevBtn = app->hoveredBtn;
-		bool prevHid = app->hoveredHidden;
-		bool prevUp = app->hoveredUp;
-		bool prevNav = app->hoveredNavBtn;
-
-		app->hoveredPlace = -1;
-		app->hoveredRow = -1;
-		app->hoveredBtn = -1;
-		app->hoveredHidden = pointIn(lay.hiddenRect, mx, my);
-		app->hoveredUp = pointIn(lay.upBtn, mx, my);
-		app->hoveredNavBtn = pointIn(lay.navBtn, mx, my);
-
-		if (lay.mobile && app->mobileShowPlaces)
-	{
-		for (int i = 0; i < app->model.placeCount; i++)
-		{
-			double py = 60.0 + (double)i * 36.0;
-			if (mx >= 10.0 && mx <= lay.sidebarW - 10.0 && my >= py && my <= py + 30.0)
-			{
-				app->mobileShowPlaces = false;
-				canOpenerWindowUpdate(state, app, 0.008);
-				canOpenerNavigateToDir(state, app, app->model.places[i].path);
-				return;
-			}
-		}
-		return;
-	}
-
-	if (!lay.mobile && lay.sidebarW > 0.0 && mx >= 10.0 && mx <= lay.sidebarW - 10.0)
-		{
-			double placesTop = lay.mobile ? 60.0 : 46.0;
-			for (int i = 0; i < app->model.placeCount; i++)
-			{
-				double py = placesTop + (double)i * 36.0;
-				if (my >= py && my <= py + 30.0)
-				{
-					app->hoveredPlace = i;
-					break;
-				}
-			}
-		}
-		if (pointIn(lay.listRect, mx, my))
-		{
-			double ly = (my - lay.listRect.y - 2.0) + app->scroll.position;
-			int idx = (int)floor(ly / CO_ROW_H);
-			if (idx >= 0 && idx < app->model.entryCount)
-			{
-				app->hoveredRow = idx;
-			}
-		}
-		if (pointIn(lay.cancelBtn, mx, my))
-		{
-			app->hoveredBtn = 0;
-		}
-		else if (pointIn(lay.acceptBtn, mx, my))
-		{
-			app->hoveredBtn = 1;
-		}
-
-		bool changed = veilInputMouseMove(&app->pathInput, lay.pathRect, mx, my);
-		if (app->model.mode == CAN_OPENER_MODE_SAVE)
-		{
-			changed |= veilInputMouseMove(&app->nameInput, lay.nameRect, mx, my);
-		}
-		if (changed || prevPlace != app->hoveredPlace || prevRow != app->hoveredRow || prevBtn != app->hoveredBtn || prevHid != app->hoveredHidden || prevUp != app->hoveredUp || prevNav != app->hoveredNavBtn)
-		{
-			canOpenerRender(state, app);
-		}
-		updateCursor(state, app, mx, my);
+		canOpenerUpdateHoverAndCursor(state, app, mx, my);
 	}
 	else if (ev->type == ButtonPress)
 	{

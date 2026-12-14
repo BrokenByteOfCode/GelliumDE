@@ -7,6 +7,10 @@ add_library(corban SHARED
 	ui/veilUiLogo.c
 	ui/veilUiControls.c
 	ui/veilUiDropdown.c
+	ui/veilUiFileBrowser.c
+	ui/veilUiFileIcons.c
+	ui/veilUiMenu.c
+	ui/veilUiMenuRender.c
 	ui/veilUiInput.c
 	ui/veilUiInputText.c
 	ui/veilUiInputRender.c

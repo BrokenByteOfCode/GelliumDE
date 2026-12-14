@@ -41,7 +41,16 @@ typedef enum
 	VEIL_ICON_MEDIA_NEXT,
 	VEIL_ICON_GLOBE,
 	VEIL_ICON_ARROW_LEFT,
-	VEIL_ICON_MENU
+	VEIL_ICON_ARROW_RIGHT,
+	VEIL_ICON_MENU,
+	VEIL_ICON_REFRESH,
+	VEIL_ICON_COPY,
+	VEIL_ICON_CUT,
+	VEIL_ICON_PASTE,
+	VEIL_ICON_EDIT,
+	VEIL_ICON_TRASH,
+	VEIL_ICON_FOLDER,
+	VEIL_ICON_EYE
 } VeilIconKind;
 
 void veilDrawIcon(VeilCanvas *c, VeilIconKind kind, double cx, double cy, double size, VeilColor color);

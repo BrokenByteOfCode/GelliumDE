@@ -227,10 +227,69 @@ void veilDrawIcon(VeilCanvas *c, VeilIconKind kind, double cx, double cy, double
 			veilCanvasLine(c, cx - r * 0.64, cy, cx - r * 0.12, cy + r * 0.50, lw * 1.1, color);
 			break;
 
+		case VEIL_ICON_ARROW_RIGHT:
+			veilCanvasLine(c, cx - r * 0.64, cy, cx + r * 0.62, cy, lw * 1.1, color);
+			veilCanvasLine(c, cx + r * 0.64, cy, cx + r * 0.12, cy - r * 0.50, lw * 1.1, color);
+			veilCanvasLine(c, cx + r * 0.64, cy, cx + r * 0.12, cy + r * 0.50, lw * 1.1, color);
+			break;
+
 		case VEIL_ICON_MENU:
 			veilCanvasLine(c, cx - r * 0.68, cy - r * 0.44, cx + r * 0.68, cy - r * 0.44, lw * 1.1, color);
 			veilCanvasLine(c, cx - r * 0.68, cy, cx + r * 0.68, cy, lw * 1.1, color);
 			veilCanvasLine(c, cx - r * 0.68, cy + r * 0.44, cx + r * 0.68, cy + r * 0.44, lw * 1.1, color);
+			break;
+
+		case VEIL_ICON_REFRESH:
+			veilCanvasStrokeArc(c, cx, cy, r * 0.64, -M_PI * 0.72, M_PI * 0.92, lw, color);
+			veilCanvasLine(c, cx + r * 0.56, cy - r * 0.68, cx + r * 0.56, cy - r * 0.22, lw, color);
+			veilCanvasLine(c, cx + r * 0.56, cy - r * 0.22, cx + r * 0.12, cy - r * 0.26, lw, color);
+			break;
+
+		case VEIL_ICON_COPY:
+			veilCanvasStrokeRect(c, cx - r * 0.20, cy - r * 0.72, r * 0.92, r * 1.06, r * 0.16, lw, color);
+			veilCanvasStrokeRect(c, cx - r * 0.72, cy - r * 0.24, r * 0.92, r * 1.06, r * 0.16, lw, color);
+			break;
+
+		case VEIL_ICON_CUT:
+			veilCanvasStrokeCircle(c, cx - r * 0.44, cy + r * 0.46, r * 0.26, lw, color);
+			veilCanvasStrokeCircle(c, cx + r * 0.44, cy + r * 0.46, r * 0.26, lw, color);
+			veilCanvasLine(c, cx - r * 0.30, cy + r * 0.22, cx + r * 0.42, cy - r * 0.72, lw, color);
+			veilCanvasLine(c, cx + r * 0.30, cy + r * 0.22, cx - r * 0.42, cy - r * 0.72, lw, color);
+			break;
+
+		case VEIL_ICON_PASTE:
+			veilCanvasStrokeRect(c, cx - r * 0.62, cy - r * 0.56, r * 1.24, r * 1.38, r * 0.18, lw, color);
+			veilCanvasFillRect(c, cx - r * 0.28, cy - r * 0.76, r * 0.56, r * 0.32, r * 0.12, color);
+			veilCanvasLine(c, cx - r * 0.30, cy + r * 0.04, cx + r * 0.30, cy + r * 0.04, lw, color);
+			veilCanvasLine(c, cx - r * 0.30, cy + r * 0.38, cx + r * 0.20, cy + r * 0.38, lw, color);
+			break;
+
+		case VEIL_ICON_EDIT:
+			veilCanvasLine(c, cx - r * 0.64, cy + r * 0.64, cx - r * 0.48, cy + r * 0.20, lw, color);
+			veilCanvasLine(c, cx - r * 0.48, cy + r * 0.20, cx + r * 0.40, cy - r * 0.68, lw, color);
+			veilCanvasLine(c, cx + r * 0.40, cy - r * 0.68, cx + r * 0.68, cy - r * 0.40, lw, color);
+			veilCanvasLine(c, cx + r * 0.68, cy - r * 0.40, cx - r * 0.20, cy + r * 0.48, lw, color);
+			veilCanvasLine(c, cx - r * 0.20, cy + r * 0.48, cx - r * 0.64, cy + r * 0.64, lw, color);
+			break;
+
+		case VEIL_ICON_TRASH:
+			veilCanvasLine(c, cx - r * 0.70, cy - r * 0.46, cx + r * 0.70, cy - r * 0.46, lw, color);
+			veilCanvasLine(c, cx - r * 0.28, cy - r * 0.72, cx + r * 0.28, cy - r * 0.72, lw, color);
+			veilCanvasStrokeRect(c, cx - r * 0.52, cy - r * 0.46, r * 1.04, r * 1.22, r * 0.16, lw, color);
+			veilCanvasLine(c, cx - r * 0.18, cy - r * 0.16, cx - r * 0.18, cy + r * 0.46, lw, color);
+			veilCanvasLine(c, cx + r * 0.18, cy - r * 0.16, cx + r * 0.18, cy + r * 0.46, lw, color);
+			break;
+
+		case VEIL_ICON_FOLDER:
+			veilCanvasStrokeRect(c, cx - r * 0.76, cy - r * 0.34, r * 1.52, r * 1.02, r * 0.18, lw, color);
+			veilCanvasLine(c, cx - r * 0.76, cy - r * 0.54, cx - r * 0.14, cy - r * 0.54, lw, color);
+			veilCanvasLine(c, cx - r * 0.14, cy - r * 0.54, cx + r * 0.04, cy - r * 0.34, lw, color);
+			break;
+
+		case VEIL_ICON_EYE:
+			veilCanvasStrokeArc(c, cx, cy + r * 0.44, r * 0.88, -M_PI * 0.80, -M_PI * 0.20, lw, color);
+			veilCanvasStrokeArc(c, cx, cy - r * 0.44, r * 0.88, M_PI * 0.20, M_PI * 0.80, lw, color);
+			veilCanvasFillCircle(c, cx, cy, r * 0.26, color);
 			break;
 	}
 }

@@ -29,14 +29,13 @@ void canOpenerModelBuildPlaces(CanOpenerModel *model)
 	{
 		return;
 	}
-	VeilPlacesList list;
-	veilPlacesLoad(&list);
+	veilPlacesLoad(&model->placesList);
 	model->placeCount = 0;
-	for (int i = 0; i < list.count && model->placeCount < VEIL_PLACES_MAX; i++)
+	for (int i = 0; i < model->placesList.count && model->placeCount < VEIL_PLACES_MAX; i++)
 	{
 		CanOpenerPlace *p = &model->places[model->placeCount++];
-		snprintf(p->label, sizeof(p->label), "%s", list.items[i].label);
-		snprintf(p->path, sizeof(p->path), "%s", list.items[i].path);
+		snprintf(p->label, sizeof(p->label), "%s", model->placesList.items[i].label);
+		snprintf(p->path, sizeof(p->path), "%s", model->placesList.items[i].path);
 	}
 }
 
@@ -176,6 +175,8 @@ bool canOpenerModelLoadDir(CanOpenerModel *model, const char *dirPath)
 		{
 			continue;
 		}
+		struct stat lst;
+		bool isSymlink = (lstat(full, &lst) == 0 && S_ISLNK(lst.st_mode));
 		bool isDir = S_ISDIR(st.st_mode);
 		if (model->mode == CAN_OPENER_MODE_DIR && !isDir)
 		{
@@ -203,9 +204,11 @@ bool canOpenerModelLoadDir(CanOpenerModel *model, const char *dirPath)
 		snprintf(item->name, sizeof(item->name), "%s", ent->d_name);
 		snprintf(item->fullPath, sizeof(item->fullPath), "%s", full);
 		item->isDir = isDir;
+		item->isSymlink = isSymlink;
 		item->isHidden = hidden;
 		item->selected = false;
 		item->sizeBytes = isDir ? 0 : (uint64_t)st.st_size;
+		item->mode = (uint32_t)st.st_mode;
 	}
 
 	closedir(dir);
@@ -309,6 +312,15 @@ bool canOpenerValidateSaveName(const char *name)
 		return false;
 	}
 	return true;
+}
+
+bool canOpenerCreateDir(const char *parentDir, const char *name, char *outPath, size_t outSize)
+{
+	if (!canOpenerBuildSavePath(parentDir, name, outPath, outSize))
+	{
+		return false;
+	}
+	return mkdir(outPath, 0755) == 0;
 }
 
 bool canOpenerBuildSavePath(const char *dirPath, const char *fileName, char *outPath, size_t outSize)

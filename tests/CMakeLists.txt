@@ -119,7 +119,6 @@ add_executable(test_file_manager
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerCore.c"
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerOps.c"
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerAutocomplete.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/fileManagerIcons.c"
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/canOpenerCore.c"
 )
 target_include_directories(test_file_manager PRIVATE
@@ -128,7 +127,7 @@ target_include_directories(test_file_manager PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_file_manager PRIVATE
-	corban_canvas
+	corban
 )
 target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME file_manager_core COMMAND test_file_manager)

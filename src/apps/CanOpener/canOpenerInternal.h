@@ -24,7 +24,8 @@ typedef enum
 {
 	CO_FOCUS_LIST = 0,
 	CO_FOCUS_PATH,
-	CO_FOCUS_NAME
+	CO_FOCUS_NAME,
+	CO_FOCUS_NEW_FOLDER
 } CanOpenerFocus;
 
 typedef struct
@@ -45,15 +46,20 @@ typedef struct
 	VeilSmoothScroll scroll;
 	VeilInput pathInput;
 	VeilInput nameInput;
+	VeilInput newFolderInput;
+	bool newFolderOpen;
 	CanOpenerFocus focus;
 	int hoveredPlace;
 	int hoveredRow;
 	int hoveredBtn;
+	int hoveredNewFolderBtn;
 	bool hoveredHidden;
 	bool hoveredUp;
 	bool hoveredNavBtn;
 	bool mobileShowPlaces;
 	VeilSpring mobilePlacesSlide;
+	VeilSpring hiddenSwitchAnim;
+	VeilSpring newFolderSlide;
 	bool backGestureActive;
 	int backGestureEdge;
 	double backGestureStartX;
@@ -65,6 +71,11 @@ typedef struct
 	VeilImage *previewImg;
 	char previewPath[CAN_OPENER_PATH_MAX];
 	char statusMessage[160];
+	bool statusIsError;
+	VeilUiMenu contextMenu;
+	char contextTargetPath[CAN_OPENER_PATH_MAX];
+	bool contextTargetIsDir;
+	Time lastEventTime;
 } CanOpenerApp;
 
 typedef struct
@@ -75,6 +86,10 @@ typedef struct
 	VeilRect navBtn;
 	VeilRect upBtn;
 	VeilRect pathRect;
+	VeilRect newFolderBarRect;
+	VeilRect newFolderInputRect;
+	VeilRect newFolderOkBtn;
+	VeilRect newFolderCancelBtn;
 	VeilRect listRect;
 	VeilRect previewRect;
 	VeilRect hiddenRect;
@@ -89,6 +104,7 @@ void canOpenerRender(VeilState *state, CanOpenerApp *app);
 void canOpenerEnsureVisible(CanOpenerApp *app, int index, bool reducedMotion);
 bool canOpenerCanAccept(const CanOpenerApp *app);
 void canOpenerConfirm(CanOpenerApp *app);
+void canOpenerSetStatus(CanOpenerApp *app, const char *msg, bool isError);
 
 void canOpenerWindowInit(VeilState *state, CanOpenerApp *app);
 void canOpenerWindowDestroy(VeilState *state, CanOpenerApp *app);
@@ -96,6 +112,13 @@ void canOpenerWindowHandleEvent(VeilState *state, CanOpenerApp *app, const XEven
 bool canOpenerWindowUpdate(VeilState *state, CanOpenerApp *app, double dt);
 void canOpenerSyncInputs(VeilState *state, CanOpenerApp *app);
 void canOpenerNavigateToDir(VeilState *state, CanOpenerApp *app, const char *path);
+void canOpenerStartNewFolder(VeilState *state, CanOpenerApp *app);
+void canOpenerCancelNewFolder(VeilState *state, CanOpenerApp *app);
+void canOpenerConfirmNewFolder(VeilState *state, CanOpenerApp *app);
+void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double mx, double my);
+void canOpenerHandleLeftClick(VeilState *state, CanOpenerApp *app, const XButtonEvent *bev, double mx, double my, double nowSec);
+void canOpenerOpenContextMenuAt(VeilState *state, CanOpenerApp *app, double mx, double my, bool fromKeyboard);
+void canOpenerExecuteContextMenuAction(VeilState *state, CanOpenerApp *app, int actionId, Time evTime);
 void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev);
 
 #endif

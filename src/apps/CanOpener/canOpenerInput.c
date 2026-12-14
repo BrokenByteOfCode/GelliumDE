@@ -11,6 +11,47 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 	KeySym sym = XLookupKeysym(&kev, 0);
 	double nowSec = veilAnimNowSec();
 	bool ctrl = (kev.state & ControlMask) != 0;
+	bool shift = (kev.state & ShiftMask) != 0;
+
+	if (app->contextMenu.open)
+	{
+		int actionId = -1;
+		bool handled = false;
+		if (sym == XK_Escape)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ESCAPE, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Up)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_UP, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Down)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_DOWN, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Home)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_HOME, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_End)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_END, state->config.reducedMotion, &actionId);
+		}
+		else if (sym == XK_Return || sym == XK_KP_Enter)
+		{
+			handled = veilUiMenuHandleKey(&app->contextMenu, VEIL_MENU_KEY_ENTER, state->config.reducedMotion, &actionId);
+		}
+		if (actionId > 0)
+		{
+			canOpenerExecuteContextMenuAction(state, app, actionId, kev.time);
+			return;
+		}
+		if (handled)
+		{
+			canOpenerRender(state, app);
+			return;
+		}
+	}
 
 	if (ctrl && (sym == XK_l || sym == XK_L))
 	{
@@ -33,10 +74,19 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 		}
 		return;
 	}
+	if (sym == XK_F5 || (ctrl && (sym == XK_r || sym == XK_R)))
+	{
+		canOpenerNavigateToDir(state, app, app->model.currentDir);
+		return;
+	}
 
 	if (sym == XK_Tab)
 	{
-		if (app->model.mode == CAN_OPENER_MODE_SAVE)
+		if (app->newFolderOpen)
+		{
+			app->focus = (app->focus == CO_FOCUS_NEW_FOLDER) ? CO_FOCUS_LIST : CO_FOCUS_NEW_FOLDER;
+		}
+		else if (app->model.mode == CAN_OPENER_MODE_SAVE)
 		{
 			app->focus = (CanOpenerFocus)(((int)app->focus + 1) % 3);
 		}
@@ -45,6 +95,23 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 			app->focus = (app->focus == CO_FOCUS_LIST) ? CO_FOCUS_PATH : CO_FOCUS_LIST;
 		}
 		canOpenerSyncInputs(state, app);
+		canOpenerRender(state, app);
+		return;
+	}
+
+	if (app->focus == CO_FOCUS_NEW_FOLDER && app->newFolderOpen)
+	{
+		VeilInputAction act = veilInputX11HandleKeyEvent(state->display, app->win, &app->newFolderInput, &kev, nowSec);
+		if (act == VEIL_INPUT_ACTION_CANCEL)
+		{
+			canOpenerCancelNewFolder(state, app);
+			return;
+		}
+		if (act == VEIL_INPUT_ACTION_SUBMIT)
+		{
+			canOpenerConfirmNewFolder(state, app);
+			return;
+		}
 		canOpenerRender(state, app);
 		return;
 	}
@@ -85,8 +152,25 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 		return;
 	}
 
+	if (sym == XK_Menu || (sym == XK_F10 && shift))
+	{
+		canOpenerOpenContextMenuAt(state, app, 0.0, 0.0, true);
+		return;
+	}
+
 	if (sym == XK_Escape)
 	{
+		if (app->newFolderOpen)
+		{
+			canOpenerCancelNewFolder(state, app);
+			return;
+		}
+		if (app->mobileShowPlaces)
+		{
+			app->mobileShowPlaces = false;
+			canOpenerRender(state, app);
+			return;
+		}
 		app->accepted = false;
 		app->running = false;
 		return;
@@ -98,6 +182,7 @@ void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev)
 			veilInputSetText(&app->pathInput, app->model.currentDir);
 			app->scroll.position = 0.0;
 			app->scroll.target = 0.0;
+			canOpenerUpdatePreview(app);
 			canOpenerRender(state, app);
 		}
 		return;

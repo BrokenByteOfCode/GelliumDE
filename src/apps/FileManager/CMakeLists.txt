@@ -4,10 +4,12 @@ add_executable(gellium-file-manager
 	fileManagerOps.c
 	fileManagerAutocomplete.c
 	fileManagerIcon.c
-	fileManagerIcons.c
 	fileManagerLayout.c
 	fileManagerRender.c
+	fileManagerRenderList.c
 	fileManagerActions.c
+	fileManagerPrompts.c
+	fileManagerMenu.c
 	fileManagerWindow.c
 	fileManagerInput.c
 )

@@ -66,12 +66,20 @@ int main(void)
 	assert(canOpenerBuildSavePath(root, "good_name.txt", savePath, sizeof(savePath)));
 	assert(strstr(savePath, "/good_name.txt") != NULL);
 
+	char createdDir[CAN_OPENER_PATH_MAX];
+	assert(!canOpenerCreateDir(root, "bad/dir", createdDir, sizeof(createdDir)));
+	assert(!canOpenerCreateDir(root, "..", createdDir, sizeof(createdDir)));
+	assert(canOpenerCreateDir(root, "created_dir", createdDir, sizeof(createdDir)));
+	assert(!canOpenerCreateDir(root, "created_dir", createdDir, sizeof(createdDir)));
+	assert(model.placesList.count == model.placeCount);
+
 	char uri[CAN_OPENER_PATH_MAX * 2];
 	assert(canOpenerFormatFileUri(fileB, uri, sizeof(uri)));
 	assert(strstr(uri, "file:///") == uri);
 	assert(strstr(uri, "beta%20file.txt") != NULL);
 
 	canOpenerModelDestroy(&model);
+	rmdir(createdDir);
 	unlink(hiddenFile);
 	unlink(fileB);
 	unlink(fileA);

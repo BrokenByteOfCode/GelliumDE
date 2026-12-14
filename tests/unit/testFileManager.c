@@ -3,8 +3,8 @@
 #include "canOpenerCore.h"
 #include "fileManagerAutocomplete.h"
 #include "fileManagerCore.h"
-#include "fileManagerIcons.h"
 #include "state/veilPlaces.h"
+#include "ui/veilUiFileBrowser.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -106,16 +106,16 @@ int main(void)
 	assert(dateBuf[0] != '\0');
 	assert(fmIsImageFile("photo.png"));
 	assert(!fmIsImageFile("notes.txt"));
-	assert(fmDetectFileKind("docs", true, 0040755) == FM_KIND_DIR);
-	assert(fmDetectFileKind("photo.webp", false, 0100644) == FM_KIND_IMAGE);
-	assert(fmDetectFileKind("song.flac", false, 0100644) == FM_KIND_AUDIO);
-	assert(fmDetectFileKind("clip.mkv", false, 0100644) == FM_KIND_VIDEO);
-	assert(fmDetectFileKind("pack.tar.gz", false, 0100644) == FM_KIND_ARCHIVE);
-	assert(fmDetectFileKind("main.c", false, 0100644) == FM_KIND_CODE);
-	assert(fmDetectFileKind("manual.pdf", false, 0100644) == FM_KIND_PDF);
-	assert(fmDetectFileKind("readme.md", false, 0100644) == FM_KIND_TEXT);
-	assert(fmDetectFileKind("tool", false, 0100755) == FM_KIND_EXEC);
-	assert(fmDetectFileKind("unknown.xyz", false, 0100644) == FM_KIND_GENERIC);
+	assert(veilUiDetectFileKind("docs", true, 0040755) == VEIL_FILE_KIND_DIR);
+	assert(veilUiDetectFileKind("photo.webp", false, 0100644) == VEIL_FILE_KIND_IMAGE);
+	assert(veilUiDetectFileKind("song.flac", false, 0100644) == VEIL_FILE_KIND_AUDIO);
+	assert(veilUiDetectFileKind("clip.mkv", false, 0100644) == VEIL_FILE_KIND_VIDEO);
+	assert(veilUiDetectFileKind("pack.tar.gz", false, 0100644) == VEIL_FILE_KIND_ARCHIVE);
+	assert(veilUiDetectFileKind("main.c", false, 0100644) == VEIL_FILE_KIND_CODE);
+	assert(veilUiDetectFileKind("manual.pdf", false, 0100644) == VEIL_FILE_KIND_PDF);
+	assert(veilUiDetectFileKind("readme.md", false, 0100644) == VEIL_FILE_KIND_TEXT);
+	assert(veilUiDetectFileKind("tool", false, 0100755) == VEIL_FILE_KIND_EXEC);
+	assert(veilUiDetectFileKind("unknown.xyz", false, 0100644) == VEIL_FILE_KIND_GENERIC);
 
 	fmModelSelectOnly(&fm, 0);
 	fmModelToggleSelect(&fm, 2, true, false);
@@ -127,6 +127,34 @@ int main(void)
 	snprintf(copiedFile, sizeof(copiedFile), "%s/notes.txt", renamedDir);
 	struct stat st;
 	assert(stat(copiedFile, &st) == 0);
+
+	char pasteSubDir[FM_PATH_MAX];
+	assert(fmCreateDir(root, "paste_target", pasteSubDir, sizeof(pasteSubDir)));
+	fmModelRefresh(&fm);
+	int noteVisIdx = -1;
+	for (int v = 0; v < fm.visibleCount; v++)
+	{
+		if (strcmp(fm.entries[fm.visibleIndices[v]].name, "notes.txt") == 0)
+		{
+			noteVisIdx = v;
+			break;
+		}
+	}
+	assert(noteVisIdx >= 0);
+	fmModelSelectOnly(&fm, noteVisIdx);
+	fmClipboardSetFromSelection(&fm, FM_CLIP_CUT);
+	assert(fmIsPathInClipboardCut(&fm, fileNote));
+	assert(!fmIsPathInClipboardCut(&fm, dirAlpha));
+	int pasteFailed = 0;
+	int pasteDone = fmClipboardPasteToDir(&fm, pasteSubDir, &pasteFailed);
+	assert(pasteDone == 1 && pasteFailed == 0);
+	assert(fm.clipboardOp == FM_CLIP_NONE && fm.clipboardCount == 0);
+	char movedFile[FM_PATH_MAX + 32];
+	snprintf(movedFile, sizeof(movedFile), "%s/notes.txt", pasteSubDir);
+	assert(stat(movedFile, &st) == 0);
+	assert(stat(fileNote, &st) != 0);
+	assert(fmCopyOrMovePath(movedFile, root, true));
+	assert(fmDeletePath(pasteSubDir));
 
 	FmAutocomplete ac;
 	fmAutocompleteInit(&ac);

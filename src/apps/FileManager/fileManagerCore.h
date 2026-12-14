@@ -107,7 +107,9 @@ bool fmRenameEntry(const char *oldPath, const char *newName, char *outPath, size
 bool fmDeletePath(const char *path);
 bool fmCopyOrMovePath(const char *srcPath, const char *dstDir, bool moveOp);
 void fmClipboardSetFromSelection(FmModel *model, FmClipboardOp op);
+int fmClipboardPasteToDir(FmModel *model, const char *targetDir, int *outFailed);
 int fmClipboardPaste(FmModel *model, int *outFailed);
+bool fmIsPathInClipboardCut(const FmModel *model, const char *fullPath);
 
 void fmFormatPermissions(uint32_t mode, bool isDir, bool isSymlink, char *outText, size_t outSize);
 void fmFormatDate(time_t t, char *outText, size_t outSize);

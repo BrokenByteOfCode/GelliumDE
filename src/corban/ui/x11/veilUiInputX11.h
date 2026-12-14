@@ -9,6 +9,7 @@
 void veilInputX11Shutdown(void);
 void veilInputX11ForgetWindow(Window win);
 unsigned int veilInputX11Modifiers(unsigned int xState);
+void veilInputX11SetClipboard(Display *dpy, Window win, const char *text, Time evTime);
 
 VeilInputAction veilInputX11HandleKeyEvent(
 	Display *dpy,

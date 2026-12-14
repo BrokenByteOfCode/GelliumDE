@@ -1,5 +1,4 @@
 #include "fileManagerInternal.h"
-#include "utils/veilExec.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -7,164 +6,6 @@
 static bool pointIn(VeilRect r, double mx, double my)
 {
 	return r.w > 0.0 && r.h > 0.0 && mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
-}
-
-static void setStatus(FmApp *app, const char *msg, bool isError)
-{
-	if (msg == NULL)
-	{
-		app->statusMessage[0] = '\0';
-		app->statusIsError = false;
-		return;
-	}
-	snprintf(app->statusMessage, sizeof(app->statusMessage), "%s", msg);
-	app->statusIsError = isError;
-}
-
-void fmUpdatePreview(FmApp *app)
-{
-	if (app == NULL)
-	{
-		return;
-	}
-	const char *targetPath = "";
-	const FmEntry *focused = fmModelFocusedEntry(&app->model);
-	if (focused != NULL && !focused->isDir && fmIsImageFile(focused->name))
-	{
-		targetPath = focused->fullPath;
-	}
-	if (strcmp(app->previewPath, targetPath) == 0)
-	{
-		return;
-	}
-	if (app->previewImg != NULL)
-	{
-		veilImageDestroy(app->previewImg);
-		app->previewImg = NULL;
-	}
-	snprintf(app->previewPath, sizeof(app->previewPath), "%s", targetPath);
-	if (targetPath[0] != '\0')
-	{
-		app->previewImg = veilImageLoadFile(targetPath);
-	}
-}
-
-void fmOpenFocusedOrEntry(VeilState *state, FmApp *app, int visibleIdx)
-{
-	if (visibleIdx < 0 || visibleIdx >= app->model.visibleCount)
-	{
-		return;
-	}
-	const FmEntry *e = &app->model.entries[app->model.visibleIndices[visibleIdx]];
-	if (e->isDir)
-	{
-		char nextDir[FM_PATH_MAX];
-		snprintf(nextDir, sizeof(nextDir), "%s", e->fullPath);
-		fmNavigateToDir(state, app, nextDir, true);
-		return;
-	}
-	char pathCopy[FM_PATH_MAX];
-	snprintf(pathCopy, sizeof(pathCopy), "%s", e->fullPath);
-	char *const argv[3] = { "xdg-open", pathCopy, NULL };
-	veilExecSpawnArgv(argv);
-}
-
-void fmStartPrompt(VeilState *state, FmApp *app, FmPromptKind kind)
-{
-	if (kind == FM_PROMPT_RENAME)
-	{
-		if (fmModelSelectedCount(&app->model) != 1)
-		{
-			return;
-		}
-		const FmEntry *focused = fmModelFocusedEntry(&app->model);
-		if (focused == NULL)
-		{
-			return;
-		}
-		snprintf(app->promptTargetPath, sizeof(app->promptTargetPath), "%s", focused->fullPath);
-		veilInputSetText(&app->promptInput, focused->name);
-		snprintf(app->promptInput.placeholder, sizeof(app->promptInput.placeholder), "%s", corbanI18nGetCurrent("New name..."));
-	}
-	else if (kind == FM_PROMPT_MKDIR)
-	{
-		app->promptTargetPath[0] = '\0';
-		veilInputSetText(&app->promptInput, "");
-		snprintf(app->promptInput.placeholder, sizeof(app->promptInput.placeholder), "%s", corbanI18nGetCurrent("New folder name..."));
-	}
-	else if (kind == FM_PROMPT_DELETE)
-	{
-		if (fmModelSelectedCount(&app->model) == 0)
-		{
-			return;
-		}
-		app->promptTargetPath[0] = '\0';
-		app->deleteFocusBtn = 0;
-	}
-	app->promptKind = kind;
-	app->focus = FM_FOCUS_PROMPT;
-	fmSyncInputs(state, app);
-	fmRender(state, app);
-}
-
-void fmCancelPrompt(VeilState *state, FmApp *app)
-{
-	app->promptKind = FM_PROMPT_NONE;
-	app->promptTargetPath[0] = '\0';
-	app->focus = FM_FOCUS_LIST;
-	fmSyncInputs(state, app);
-	fmRender(state, app);
-}
-
-void fmConfirmPrompt(VeilState *state, FmApp *app)
-{
-	if (app->promptKind == FM_PROMPT_MKDIR)
-	{
-		char created[FM_PATH_MAX];
-		if (!fmCreateDir(app->model.currentDir, app->promptInput.text, created, sizeof(created)))
-		{
-			setStatus(app, corbanI18nGetCurrent("Could not create folder."), true);
-			fmRender(state, app);
-			return;
-		}
-		setStatus(app, NULL, false);
-		fmModelRefresh(&app->model);
-	}
-	else if (app->promptKind == FM_PROMPT_RENAME)
-	{
-		char renamed[FM_PATH_MAX];
-		if (!fmRenameEntry(app->promptTargetPath, app->promptInput.text, renamed, sizeof(renamed)))
-		{
-			setStatus(app, corbanI18nGetCurrent("Could not rename item."), true);
-			fmRender(state, app);
-			return;
-		}
-		setStatus(app, NULL, false);
-		fmModelRefresh(&app->model);
-	}
-	else if (app->promptKind == FM_PROMPT_DELETE)
-	{
-		int failed = 0;
-		for (int v = 0; v < app->model.visibleCount; v++)
-		{
-			const FmEntry *e = &app->model.entries[app->model.visibleIndices[v]];
-			if (e->selected && !fmDeletePath(e->fullPath))
-			{
-				failed++;
-			}
-		}
-		fmModelRefresh(&app->model);
-		fmUpdatePreview(app);
-		if (failed > 0)
-		{
-			setStatus(app, corbanI18nGetCurrent("Some items could not be deleted."), true);
-		}
-		else
-		{
-			setStatus(app, NULL, false);
-		}
-	}
-	fmCancelPrompt(state, app);
 }
 
 void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
@@ -178,40 +19,54 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 	app->hoveredRow = -1;
 	app->hoveredAcRow = -1;
 
+	if (app->contextMenu.open)
+	{
+		veilUiMenuMoveHover(&app->contextMenu, mx, my);
+		VeilCursorKind next = (veilUiMenuHitTest(&app->contextMenu, mx, my) >= 0) ? VEIL_CURSOR_HAND : VEIL_CURSOR_DEFAULT;
+		if (next != app->lastCursor)
+		{
+			app->lastCursor = next;
+			veilX11SetWindowCursor(state, app->win, next);
+		}
+		return;
+	}
+
 	int selCount = fmModelSelectedCount(&app->model);
 	bool hasClip = app->model.clipboardOp != FM_CLIP_NONE && app->model.clipboardCount > 0;
 	bool canBack = fmModelCanGoBack(&app->model);
 	bool canFwd = fmModelCanGoForward(&app->model);
 	bool canUp = strcmp(app->model.currentDir, "/") != 0;
 
-	bool placesOpen = !lay.mobile || app->mobileShowPlaces;
-	if (placesOpen && mx < lay.sidebarW && my < (double)app->winH - lay.footerH)
+	int placeIdx = -1;
+	VeilUiPlacesHitKind railHit = veilUiPlacesRailHitTest(
+		lay.sidebarW,
+		lay.footerH,
+		lay.mobile,
+		app->mobileShowPlaces,
+		lay.navBtn,
+		lay.hiddenRect,
+		&app->model.places,
+		true,
+		mx,
+		my,
+		&placeIdx
+	);
+	if (railHit == VEIL_PLACES_HIT_NAV)
 	{
-		if (lay.mobile && pointIn(lay.navBtn, mx, my))
-		{
-			app->hoverControl = FM_HOVER_NAV;
-		}
-		else if (pointIn(lay.hiddenRect, mx, my))
-		{
-			app->hoverControl = FM_HOVER_HIDDEN;
-		}
-		else
-		{
-			double placesTop = lay.mobile ? 58.0 : 44.0;
-			double maxPlacesH = lay.hiddenRect.y - placesTop - 8.0;
-			int maxVisiblePlaces = (int)(maxPlacesH / 34.0);
-			int count = app->model.places.count < maxVisiblePlaces ? app->model.places.count : maxVisiblePlaces;
-			int idx = (int)((my - placesTop) / 34.0);
-			if (idx >= 0 && idx < count && my >= placesTop && my < placesTop + (double)count * 34.0)
-			{
-				app->hoveredPlace = idx;
-				double py = placesTop + (double)idx * 34.0;
-				if (!app->model.places.items[idx].isSystem && mx >= lay.sidebarW - 36.0 && mx <= lay.sidebarW - 14.0 && my >= py + 4.0 && my <= py + 24.0)
-				{
-					app->hoveredPlaceRemove = idx;
-				}
-			}
-		}
+		app->hoverControl = FM_HOVER_NAV;
+	}
+	else if (railHit == VEIL_PLACES_HIT_HIDDEN)
+	{
+		app->hoverControl = FM_HOVER_HIDDEN;
+	}
+	else if (railHit == VEIL_PLACES_HIT_REMOVE)
+	{
+		app->hoveredPlace = placeIdx;
+		app->hoveredPlaceRemove = placeIdx;
+	}
+	else if (railHit == VEIL_PLACES_HIT_PLACE)
+	{
+		app->hoveredPlace = placeIdx;
 	}
 	else if (app->autocomplete.open && app->autocomplete.count > 0 && pointIn(lay.autocompleteRect, mx, my))
 	{
@@ -282,6 +137,20 @@ void fmUpdateHoverAndCursor(VeilState *state, FmApp *app, double mx, double my)
 
 void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, double mx, double my, double nowSec)
 {
+	if (app->contextMenu.open)
+	{
+		int actionId = -1;
+		VeilUiMenuMouseResult res = veilUiMenuHandleMouseDown(&app->contextMenu, mx, my, state->config.reducedMotion, &actionId);
+		if (res == VEIL_MENU_MOUSE_ACTIVATED && actionId > 0)
+		{
+			fmExecuteContextMenuAction(state, app, actionId, bev->time);
+			return;
+		}
+		fmUpdateHoverAndCursor(state, app, mx, my);
+		fmRender(state, app);
+		return;
+	}
+
 	FmLayout lay = fmComputeLayout(app);
 
 	if (app->autocomplete.open && app->autocomplete.count > 0 && pointIn(lay.autocompleteRect, mx, my))
@@ -355,7 +224,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 		bool added = false;
 		if (!fmModelToggleFavourite(&app->model, app->model.places.items[app->hoveredPlaceRemove].path, &added))
 		{
-			setStatus(app, corbanI18nGetCurrent("Could not update Places."), true);
+			fmSetStatus(app, corbanI18nGetCurrent("Could not update Places."), true);
 		}
 		fmRender(state, app);
 		return;
@@ -411,7 +280,7 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			bool added = false;
 			if (fmModelToggleFavourite(&app->model, app->model.currentDir, &added))
 			{
-				setStatus(app, corbanI18nGetCurrent(added ? "Added to Places." : "Removed from Places."), false);
+				fmSetStatus(app, corbanI18nGetCurrent(added ? "Added to Places." : "Removed from Places."), false);
 				fmRender(state, app);
 			}
 			return;
@@ -440,12 +309,12 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			return;
 		case FM_HOVER_COPY:
 			fmClipboardSetFromSelection(&app->model, FM_CLIP_COPY);
-			setStatus(app, corbanI18nGetCurrent("Copied to clipboard."), false);
+			fmSetStatus(app, corbanI18nGetCurrent("Copied to clipboard."), false);
 			fmRender(state, app);
 			return;
 		case FM_HOVER_CUT:
 			fmClipboardSetFromSelection(&app->model, FM_CLIP_CUT);
-			setStatus(app, corbanI18nGetCurrent("Cut to clipboard."), false);
+			fmSetStatus(app, corbanI18nGetCurrent("Cut to clipboard."), false);
 			fmRender(state, app);
 			return;
 		case FM_HOVER_PASTE:
@@ -454,11 +323,11 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 			int pasted = fmClipboardPaste(&app->model, &failed);
 			if (failed > 0)
 			{
-				setStatus(app, corbanI18nGetCurrent("Some items could not be pasted."), true);
+				fmSetStatus(app, corbanI18nGetCurrent("Some items could not be pasted."), true);
 			}
 			else if (pasted > 0)
 			{
-				setStatus(app, corbanI18nGetCurrent("Pasted items."), false);
+				fmSetStatus(app, corbanI18nGetCurrent("Pasted items."), false);
 			}
 			fmRender(state, app);
 			return;
