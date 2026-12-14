@@ -140,8 +140,24 @@ target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-param
 add_test(NAME file_manager_core COMMAND test_file_manager)
 
 add_test(
-	NAME wm_xephyr_integration
-	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}"
+	NAME wm_xephyr_windows
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite windows
+)
+
+add_test(
+	NAME wm_xephyr_geometry
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite geometry
+)
+
+add_test(
+	NAME wm_xephyr_lifecycle
+	COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/integration/testWmXephyr.py" "${CMAKE_BINARY_DIR}" --suite lifecycle
+)
+
+add_custom_target(
+	check
+	COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure --parallel
+	WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 
 add_test(
