@@ -1,30 +1,33 @@
 # Contributing to GelliumDE
 
-Thank you for contributing to GelliumDE. This project is a C11 desktop environment for X11 licensed under the BSD 3-Clause License.
+Welcome! GelliumDE is a lightweight C11 desktop environment for X11 licensed under the BSD 3-Clause License. Whether you want to fix a bug, add a translation, test on a different Linux distribution, or build a new feature, we are glad to have you here.
 
-## Scope and Principles
+## Ways to Contribute
 
-- Target C11 and native X11/Vulkan/GLX/SHM primitives with minimal external dependencies.
-- Keep fallback paths working. Changes to Vulkan or GLX rendering must not break the Software renderer or Software compositor.
-- Keep changes focused and small.
+You do not need to be a C or X11 expert to help out:
 
-## Languages
+- **Translations:** Add or improve UI strings in `data/language/*.toml` (great first contribution).
+- **Testing & Bug Reports:** Try GelliumDE on different distributions, init systems, audio/network backends, or multi-monitor setups and report what breaks.
+- **Documentation:** Improve setup instructions, distro notes, or troubleshooting tips in `README.md` and `CONTRIBUTING.md`.
+- **Code:** Fix bugs or build features in the window manager, compositor, shell, Corban UI toolkit, or desktop apps.
 
-- **Issues and Pull Requests:** Ukrainian or English. Using a translator is fine.
-- **Code, identifiers, UI strings, and commit messages:** English only, as defined in [AGENTS.md](AGENTS.md).
+## Getting Started
 
-## Development Setup
-
-Install build and optional test dependencies as listed in [README.md](README.md).
-
-Configure and build with Ninja and `compile_commands.json` enabled:
+1. Install the build and optional test dependencies listed in [README.md](README.md).
+2. Configure and build with Ninja:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ```
 
-Run an interactive nested multi-monitor session in Xephyr:
+3. Run the test suite:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+4. Launch an interactive nested multi-monitor session in Xephyr to test your changes safely:
 
 ```bash
 ./scripts/test-xephyr.sh
@@ -32,69 +35,56 @@ Run an interactive nested multi-monitor session in Xephyr:
 
 ## Repository Map
 
-- `src/core/`: Shared libraries (`state/` for config and tokens, `utils/`, `renderer/` with `shaders/`, and `ui/` with `x11/` adapter).
+- `src/core/`: Core primitives (`state/` for config and design tokens, `utils/`, `renderer/` with `shaders/`).
+- `src/corban/`: Shared Corban UI toolkit (`ui/` widgets, icons, ribbon, file-browser components, and `ui/x11/` X11 helpers).
 - `src/wm/`: Window manager (`gellium-wm`) and built-in compositor (`src/wm/comp/` with `shaders/`).
-- `src/shell/`: Desktop shell (`gellium-shell`), including `main.c`, `ipc/`, `state/`, `services/`, and `components/`.
+- `src/de/`: Desktop shell (`gellium-shell`), including `services/` (audio, network, power, tray, X11, IPC) and `components/` (bar, dock, launcher, notifications, OSD, switcher).
+- `src/apps/`: Built-in desktop applications:
+  - `FileManager/` (organized into `core/`, `ui/`, `input/`)
+  - `Settings/` (organized into `window/`, `system/`, `tabs/appearance/`, `tabs/displays/`, `tabs/keyboard/`, `tabs/general/`)
+  - `CanOpener/` (`core/`, `ui/`, `input/`), `Locator/` (`ui/`), `Urenium/` (`ui/`, `window/`)
+- `src/portal/`: XDG Desktop Portal backend (`gellium-portal`).
 - `src/ctl/`: `gellium-ctl` CLI utility.
-- `tests/`: Unit tests (`tests/unit/`) and the Python Xephyr integration suite (`tests/integration/testWmXephyr.py`).
-- `scripts/` and `data/`: Session startup, install, test scripts, and Xsession desktop entry (`data/xsessions/gellium.desktop`).
+- `data/`: Language files (`data/language/`), icons, and Xsession desktop entry (`data/xsessions/gellium.desktop`).
+- `tests/`: Unit tests (`tests/unit/`) and Python Xephyr/portal integration tests (`tests/integration/`).
+- `scripts/`: Session startup, install, and test scripts.
 
-Keep dependency boundaries clean. Shared modules in `src/core/` must not depend on `src/shell/` components or `src/wm/` internals.
+Keep dependency boundaries clean: shared modules in `src/core/` and `src/corban/` must not depend on `src/de/` components or `src/wm/` internals.
 
-## Code Style
+## Coding Style & Architecture
 
-All contributions must follow [AGENTS.md](AGENTS.md). Key rules:
+- **Language & Dependencies:** Target C11 with standard library and native X11/Vulkan/GLX/SHM primitives. Any third-party dependency must use a permissive license (`MIT`, `Apache-2.0`, `BSD`, `ISC`, or `MPL-2.0` at most; no `GPL`/`AGPL`/`LGPL`).
+- **Formatting:** Use tabs for indentation, Allman-style braces, and braces on all `if`/`for`/`while`/`else` blocks.
+- **File & Function Size:** Keep files focused (aim for 200–350 lines, hard limit 500–700 lines) and split by responsibility when a folder grows large.
+- **Self-Documenting Code:** Use clear, descriptive names and small functions instead of noisy inline comments.
+- **Safety & Fallbacks:** Validate untrusted inputs at boundaries, check errors, free acquired resources, and keep the Software renderer/compositor working when changing Vulkan or GLX paths.
+- **Zero Warnings:** Code must compile cleanly under `-Wall -Wextra`.
 
-- C11 with tabs for indentation and Allman braces.
-- Zero comments in code (unless explicitly requested for public API docs).
-- Target 200 to 350 lines per file (hard limit 500 to 700 lines).
-- Explicit error checking and deterministic resource cleanup.
-- No compiler warnings under `-Wall -Wextra`.
+For the full, detailed engineering ruleset (including UI tokens and accessibility checks), see [AGENTS.md](AGENTS.md).
 
-## AI and Agent-Assisted Contributions
+## Git Workflow & Pull Requests
 
-Using AI coding tools and agents is allowed. Such contributions are held to strict verification standards:
+1. Create a focused branch for your change (`feat/<scope>`, `fix/<scope>`, `refactor/<scope>`, `docs/<scope>`, `i18n/<lang>`).
+2. Write short English commit messages with a clear module prefix:
+   - `wm:` or `wm/comp:`
+   - `corban:` or `ui:`
+   - `de/<component>:` or `services/<name>:`
+   - `apps/<name>:`
+   - `portal:`, `ctl:`, `i18n:`, `tests:`, `build:`, `docs:`
+3. Keep commits atomic and free of `build/` artifacts.
+4. Before opening a Pull Request, verify:
+   - `cmake --build build` passes with zero warnings.
+   - `ctest --test-dir build --output-on-failure` passes.
+   - Renderer/compositor changes work on both hardware (Vulkan/GLX) and Software fallback.
+   - UI changes behave cleanly across resolutions, DPI scaling, keyboard navigation, and `reduced-motion` mode.
 
-- Run the full build and regression suite after your final edit. Never rely on unverified claims from an agent.
-- Review every line of your diff against [AGENTS.md](AGENTS.md) for resource leaks, boundary validation, dead code, and unintended side effects.
-- State honestly in the Pull Request which tests and rendering backends were actually run.
+## AI-Assisted Contributions
 
-## Git Workflow and Commit Format
+Using AI coding tools or agents is welcome, provided a human reviews the diff and runs `cmake --build build` and `ctest --test-dir build --output-on-failure` after the final edit. In your Pull Request, state honestly which tests and backends you actually ran.
 
-Create a dedicated branch per task (`feat/<scope>`, `fix/<scope>`, `refactor/<scope>`, `docs/<scope>`).
+## Languages & Reporting Issues
 
-Use short English commit messages with a module prefix:
+- **Issues and Pull Requests:** Ukrainian or English (using a translator is completely fine).
+- **Code, identifiers, UI strings, and commit messages:** English only (UI translations live in `data/language/*.toml`).
 
-- `wm: ...` or `wm/comp: ...`
-- `shell/<component>: ...` or `services/<name>: ...`
-- `renderer: ...` or `ui: ...`
-- `ctl: ...`, `tests: ...`, `build: ...`, `docs: ...`
-
-Keep commits atomic and free of build artifacts.
-
-## Testing and Regression Checklist
-
-Before opening a Pull Request, verify all relevant items:
-
-1. Clean build passes without new warnings:
-   ```bash
-   cmake --build build
-   ```
-2. Full test suite passes (`wm_layout`, `config_tokens_anim`, `display_layout`, `renderer`, `ui_module`, `compositor`, `wm_xephyr_integration`):
-   ```bash
-   ctest --test-dir build --output-on-failure
-   ```
-3. Changes to `src/core/renderer/` or `src/wm/comp/` are verified on hardware paths (Vulkan, GLX) and Software fallback.
-4. UI changes are checked across monitor resolutions, DPI/scale settings, keyboard navigation, and `reduced-motion` mode.
-
-## Reporting Issues
-
-You may write issues in Ukrainian or English. Dedicated templates exist for:
-
-- **Bug Reports (`[Bug]`):** Include GPU model, driver version, active backend (`Vulkan`, `GLX`, or `Software`), monitor layout (`xrandr`), reproduction steps, and logs from `gellium-wm`, `gellium-shell`, or Xephyr.
-- **Feature Requests (`[Feature]`):** Describe the problem, proposed behavior, and constraints.
-- **Language Requests (`[Language]`):** Ask for support for a specific language, explain why it is needed, and note whether you can help translate or test.
-- **Kudos (`[Kudos]`):** Share general appreciation or positive feedback for the project.
-- **Copyright or Licensing Notices (`[Copyright]`):** Kept open and marked as urgent (`copyright`, `urgent`, `priority: high`) for immediate maintainer review.
-
-Issues are also automatically labeled on open and edit via GitHub Actions so blank issues are categorized as well.
+When reporting a bug, please include your distribution/init system, GPU model and driver, active backend (`Vulkan`, `GLX`, or `Software`), monitor layout (`xrandr`), steps to reproduce, and relevant logs from `gellium-wm`, `gellium-shell`, or Xephyr.
