@@ -84,27 +84,79 @@ cleanup()
 trap cleanup EXIT
 
 if [ ! -d /run/systemd/system ] && [ "${GELLIUM_NO_AUTO_AUDIO:-0}" != "1" ]; then
-	AUDIO_RUNNING=0
+	PULSE_RUNNING=0
 	if command -v pgrep >/dev/null 2>&1; then
-		if pgrep -u "$(id -u)" -x pipewire >/dev/null 2>&1 || pgrep -u "$(id -u)" -x pulseaudio >/dev/null 2>&1; then
-			AUDIO_RUNNING=1
+		if pgrep -u "$(id -u)" -x pulseaudio >/dev/null 2>&1; then
+			PULSE_RUNNING=1
 		fi
 	fi
-	if [ "${AUDIO_RUNNING}" -eq 0 ]; then
+	if [ "${PULSE_RUNNING}" -eq 0 ]; then
 		if command -v pipewire >/dev/null 2>&1; then
-			pipewire >/dev/null 2>&1 &
-			AUDIO_PIDS="${AUDIO_PIDS} $!"
-			if command -v pipewire-pulse >/dev/null 2>&1; then
-				pipewire-pulse >/dev/null 2>&1 &
-				AUDIO_PIDS="${AUDIO_PIDS} $!"
+			PW_RUNNING=0
+			if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x pipewire >/dev/null 2>&1; then
+				PW_RUNNING=1
 			fi
-			if command -v wireplumber >/dev/null 2>&1; then
-				wireplumber >/dev/null 2>&1 &
+			if [ "${PW_RUNNING}" -eq 0 ]; then
+				pipewire >/dev/null 2>&1 &
 				AUDIO_PIDS="${AUDIO_PIDS} $!"
+				TRIES=0
+				while [ "${TRIES}" -lt 10 ] && [ ! -S "${XDG_RUNTIME_DIR}/pipewire-0" ]; do
+					sleep 0.2
+					TRIES=$((TRIES + 1))
+				done
+				sleep 0.3
+			fi
+			if command -v pipewire-pulse >/dev/null 2>&1; then
+				if ! command -v pgrep >/dev/null 2>&1 || ! pgrep -u "$(id -u)" -f "pipewire-pulse" >/dev/null 2>&1; then
+					pipewire-pulse >/dev/null 2>&1 &
+					AUDIO_PIDS="${AUDIO_PIDS} $!"
+				fi
+			fi
+			WP_RUNNING=0
+			if command -v pgrep >/dev/null 2>&1; then
+				if pgrep -u "$(id -u)" -x wireplumber >/dev/null 2>&1 || pgrep -u "$(id -u)" -x pipewire-media-session >/dev/null 2>&1; then
+					WP_RUNNING=1
+				fi
+			fi
+			if [ "${WP_RUNNING}" -eq 0 ]; then
+				if command -v wireplumber >/dev/null 2>&1; then
+					wireplumber >/dev/null 2>&1 &
+					AUDIO_PIDS="${AUDIO_PIDS} $!"
+				elif command -v pipewire-media-session >/dev/null 2>&1; then
+					pipewire-media-session >/dev/null 2>&1 &
+					AUDIO_PIDS="${AUDIO_PIDS} $!"
+				fi
 			fi
 		elif command -v pulseaudio >/dev/null 2>&1; then
 			pulseaudio --start >/dev/null 2>&1 || true
 		fi
+	fi
+fi
+
+if command -v pactl >/dev/null 2>&1; then
+	BELL_SAMPLE=""
+	for CAND in \
+		"${PROJECT_DIR}/data/sounds/bell-window-system.wav" \
+		"${XDG_DATA_HOME:-${HOME}/.local/share}/gellium/sounds/bell-window-system.wav" \
+		"/usr/local/share/gellium/sounds/bell-window-system.wav" \
+		"/usr/share/gellium/sounds/bell-window-system.wav" \
+		"/usr/share/sounds/freedesktop/stereo/bell.oga"; do
+		if [ -f "${CAND}" ]; then
+			BELL_SAMPLE="${CAND}"
+			break
+		fi
+	done
+	if [ -n "${BELL_SAMPLE}" ]; then
+		(
+			TRIES=0
+			while [ "${TRIES}" -lt 6 ]; do
+				if pactl upload-sample "${BELL_SAMPLE}" bell-window-system >/dev/null 2>&1; then
+					break
+				fi
+				TRIES=$((TRIES + 1))
+				sleep 0.5
+			done
+		) &
 	fi
 fi
 

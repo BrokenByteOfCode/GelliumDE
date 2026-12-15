@@ -152,10 +152,11 @@ static void showOsdInternal(VeilState *state, int monitorIndex, bool forceRefres
 		return;
 	}
 
+	veilMediaGetCached(&gOsd.mediaInfo);
+	veilOsdRefreshArtImage();
 	if (forceRefreshMedia || !gOsd.visible)
 	{
-		veilMediaQuery(&gOsd.mediaInfo);
-		veilOsdRefreshArtImage();
+		veilMediaRequestRefresh();
 	}
 
 	int targetW = gOsd.mediaInfo.active ? OSD_MEDIA_W : OSD_COMPACT_W;
@@ -278,12 +279,16 @@ bool veilOsdUpdate(VeilState *state, double dt)
 	if (gOsd.mediaRefreshAt > 0.0 && now >= gOsd.mediaRefreshAt)
 	{
 		gOsd.mediaRefreshAt = 0.0;
-		veilMediaQuery(&gOsd.mediaInfo);
+		veilMediaRequestRefresh();
+	}
+	if (veilMediaConsumeSnapshot(&gOsd.mediaInfo))
+	{
 		veilOsdRefreshArtImage();
 		int targetW = gOsd.mediaInfo.active ? OSD_MEDIA_W : OSD_COMPACT_W;
 		int targetH = gOsd.mediaInfo.active ? OSD_MEDIA_H : OSD_COMPACT_H;
 		ensureOsdWindow(state, targetW, targetH, gOsd.monitor);
 		gOsd.dirty = true;
+		state->needsRedraw = true;
 	}
 
 	if (gOsd.visible && !gOsd.pointerInside && !gOsd.draggingSlider && now >= gOsd.expiresAt)

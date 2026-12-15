@@ -2,6 +2,7 @@
 
 #include "services/system/veilSystem.h"
 #include "services/system/veilAudioBackend.h"
+#include "services/system/veilAudioManager.h"
 #include "services/system/veilKeyboard.h"
 #include "services/system/veilNetworkBackend.h"
 #include "utils/veilExec.h"
@@ -21,12 +22,12 @@ static volatile bool gSysThreadRunning = false;
 static bool gSysThreadStarted = false;
 static bool gSysSnapshotDirty = false;
 static VeilSystemMetrics gSysSnapshot;
-static double gLocalVolGraceUntil = 0.0;
 static char gAudioBackendPref[VEIL_NAME_MAX] = "";
 static char gNetworkBackendPref[VEIL_NAME_MAX] = "";
 static char gWifiToggleCmd[VEIL_CMD_MAX] = "";
 static VeilAudioBackendKind gDetectedAudio = VEIL_AUDIO_AUTO;
 static VeilNetworkBackendKind gDetectedNetwork = VEIL_NET_BACKEND_AUTO;
+static uint64_t gLastVolVersion = 0;
 
 static double sysNowSec(void)
 {
@@ -46,23 +47,6 @@ void veilSystemRefreshClock(VeilState *state)
 
 	strftime(state->metrics.clockText, sizeof(state->metrics.clockText), "%H:%M", &local);
 	strftime(state->metrics.dateText, sizeof(state->metrics.dateText), "%a %b %d", &local);
-}
-
-static bool refreshVolume(VeilState *state, const char *audioPref)
-{
-	int pct = state->metrics.volumePercent;
-	bool muted = state->metrics.volumeMuted;
-	VeilAudioBackendKind active = VEIL_AUDIO_AUTO;
-	if (!veilAudioQuery(audioPref, &pct, &muted, &active))
-	{
-		return false;
-	}
-	state->metrics.volumePercent = pct;
-	state->metrics.volumeMuted = muted;
-	pthread_mutex_lock(&gSysMutex);
-	gDetectedAudio = active;
-	pthread_mutex_unlock(&gSysMutex);
-	return true;
 }
 
 static void refreshNetwork(VeilState *state, const char *netPref)
@@ -310,29 +294,18 @@ static void *systemPollThread(void *arg)
 	(void)arg;
 	VeilState local;
 	memset(&local, 0, sizeof(local));
-	double lastAudioSec = -100.0;
 	double lastNetBatSec = -100.0;
-	bool volOk = true;
 	bool firstTick = true;
 
 	while (gSysThreadRunning)
 	{
 		double now = sysNowSec();
-		char audioPref[VEIL_NAME_MAX];
 		char netPref[VEIL_NAME_MAX];
 		pthread_mutex_lock(&gSysMutex);
-		snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
 		snprintf(netPref, sizeof(netPref), "%s", gNetworkBackendPref);
 		pthread_mutex_unlock(&gSysMutex);
 
-		double audioInterval = volOk ? 0.5 : 4.0;
 		bool didPoll = false;
-		if (firstTick || (now - lastAudioSec) >= audioInterval)
-		{
-			volOk = refreshVolume(&local, audioPref);
-			lastAudioSec = now;
-			didPoll = true;
-		}
 		if (firstTick || (now - lastNetBatSec) >= 4.0)
 		{
 			refreshNetwork(&local, netPref);
@@ -345,8 +318,6 @@ static void *systemPollThread(void *arg)
 		{
 			pthread_mutex_lock(&gSysMutex);
 			bool changed = firstTick ||
-				(gSysSnapshot.volumePercent != local.metrics.volumePercent) ||
-				(gSysSnapshot.volumeMuted != local.metrics.volumeMuted) ||
 				(gSysSnapshot.networkConnected != local.metrics.networkConnected) ||
 				(gSysSnapshot.wifiEnabled != local.metrics.wifiEnabled) ||
 				(gSysSnapshot.networkKind != local.metrics.networkKind) ||
@@ -355,8 +326,6 @@ static void *systemPollThread(void *arg)
 				(gSysSnapshot.hasBattery != local.metrics.hasBattery) ||
 				(gSysSnapshot.batteryPercent != local.metrics.batteryPercent) ||
 				(gSysSnapshot.batteryCharging != local.metrics.batteryCharging);
-			gSysSnapshot.volumePercent = local.metrics.volumePercent;
-			gSysSnapshot.volumeMuted = local.metrics.volumeMuted;
 			gSysSnapshot.networkConnected = local.metrics.networkConnected;
 			gSysSnapshot.wifiEnabled = local.metrics.wifiEnabled;
 			gSysSnapshot.networkKind = local.metrics.networkKind;
@@ -373,7 +342,7 @@ static void *systemPollThread(void *arg)
 			firstTick = false;
 		}
 
-		struct timespec ts = { 0, 50000000L };
+		struct timespec ts = { 0, 100000000L };
 		nanosleep(&ts, NULL);
 	}
 
@@ -391,6 +360,7 @@ void veilSystemUpdateConfig(const VeilConfig *config)
 	snprintf(gNetworkBackendPref, sizeof(gNetworkBackendPref), "%s", config->networkBackend);
 	snprintf(gWifiToggleCmd, sizeof(gWifiToggleCmd), "%s", config->wifiToggleCommand);
 	pthread_mutex_unlock(&gSysMutex);
+	veilAudioManagerSetBackend(config->audioBackend);
 }
 
 void veilSystemStartAsync(VeilState *state)
@@ -402,6 +372,9 @@ void veilSystemStartAsync(VeilState *state)
 		veilKeyboardLayoutApplyConfig(state);
 	}
 	veilSystemRefreshKeyboard(state);
+
+	gLastVolVersion = 0;
+	veilAudioManagerStart(state->config.audioBackend, false);
 
 	pthread_mutex_lock(&gSysMutex);
 	gSysSnapshot = state->metrics;
@@ -421,6 +394,7 @@ void veilSystemStartAsync(VeilState *state)
 
 void veilSystemStopAsync(void)
 {
+	veilAudioManagerStop();
 	if (gSysThreadStarted)
 	{
 		gSysThreadRunning = false;
@@ -432,14 +406,22 @@ void veilSystemStopAsync(void)
 bool veilSystemSyncSnapshot(VeilState *state)
 {
 	bool changed = false;
+	int volPct = state->metrics.volumePercent;
+	bool volMuted = state->metrics.volumeMuted;
+	VeilAudioBackendKind activeAudio = VEIL_AUDIO_AUTO;
+	if (veilAudioManagerSyncVolume(&volPct, &volMuted, &activeAudio, &gLastVolVersion))
+	{
+		state->metrics.volumePercent = volPct;
+		state->metrics.volumeMuted = volMuted;
+		pthread_mutex_lock(&gSysMutex);
+		gDetectedAudio = activeAudio;
+		pthread_mutex_unlock(&gSysMutex);
+		changed = true;
+	}
+
 	pthread_mutex_lock(&gSysMutex);
 	if (gSysSnapshotDirty)
 	{
-		if (sysNowSec() >= gLocalVolGraceUntil)
-		{
-			state->metrics.volumePercent = gSysSnapshot.volumePercent;
-			state->metrics.volumeMuted = gSysSnapshot.volumeMuted;
-		}
 		state->metrics.networkConnected = gSysSnapshot.networkConnected;
 		state->metrics.wifiEnabled = gSysSnapshot.wifiEnabled;
 		state->metrics.networkKind = gSysSnapshot.networkKind;
@@ -470,22 +452,14 @@ void veilSystemSetVolume(VeilState *state, int percent)
 		percent = 0;
 	}
 
-	if (percent > 100)
+	if (percent > 150)
 	{
-		percent = 100;
+		percent = 150;
 	}
 
-	char audioPref[VEIL_NAME_MAX];
-	VeilAudioBackendKind detected;
-	pthread_mutex_lock(&gSysMutex);
-	snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
-	detected = gDetectedAudio;
-	pthread_mutex_unlock(&gSysMutex);
-
-	veilAudioSetVolume(audioPref, detected, percent);
+	veilAudioManagerSetDefaultVolume(percent);
 	state->metrics.volumePercent = percent;
 	state->metrics.volumeMuted = false;
-	gLocalVolGraceUntil = sysNowSec() + 0.45;
 	state->needsRedraw = true;
 }
 
@@ -496,16 +470,8 @@ void veilSystemAdjustVolume(VeilState *state, int delta)
 
 void veilSystemToggleMute(VeilState *state)
 {
-	char audioPref[VEIL_NAME_MAX];
-	VeilAudioBackendKind detected;
-	pthread_mutex_lock(&gSysMutex);
-	snprintf(audioPref, sizeof(audioPref), "%s", gAudioBackendPref);
-	detected = gDetectedAudio;
-	pthread_mutex_unlock(&gSysMutex);
-
-	veilAudioToggleMute(audioPref, detected);
+	veilAudioManagerToggleDefaultMute();
 	state->metrics.volumeMuted = !state->metrics.volumeMuted;
-	gLocalVolGraceUntil = sysNowSec() + 0.45;
 	state->needsRedraw = true;
 }
 

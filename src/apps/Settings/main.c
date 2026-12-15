@@ -2,6 +2,7 @@
 
 #include "veilSettings.h"
 #include "renderer/veilRenderer.h"
+#include "services/system/veilAudioManager.h"
 #include "services/x11/veilX11.h"
 #include "state/veilState.h"
 #include "ui/x11/veilUiInputX11.h"
@@ -170,10 +171,23 @@ int main(int argc, char **argv)
 
 	while (state.running && !gSignalStop && veilSettingsIsOpen())
 	{
-		struct pollfd pfd;
-		pfd.fd = xfd;
-		pfd.events = POLLIN;
-		pfd.revents = 0;
+		int audioFd = veilAudioManagerGetNotifyFd();
+		struct pollfd pfds[2];
+		int nfds = 0;
+		pfds[nfds].fd = xfd;
+		pfds[nfds].events = POLLIN;
+		pfds[nfds].revents = 0;
+		nfds++;
+
+		int audioSlot = -1;
+		if (audioFd >= 0)
+		{
+			audioSlot = nfds;
+			pfds[nfds].fd = audioFd;
+			pfds[nfds].events = POLLIN;
+			pfds[nfds].revents = 0;
+			nfds++;
+		}
 
 		int timeoutMs = 60;
 		if (wasAnimating)
@@ -183,14 +197,18 @@ int main(int argc, char **argv)
 			timeoutMs = remainingMs > 1.0 ? (int)remainingMs : 0;
 		}
 
-		int ready = poll(&pfd, 1, timeoutMs);
+		int ready = poll(pfds, (nfds_t)nfds, timeoutMs);
 		if (ready < 0)
 		{
 			continue;
 		}
-		if (pfd.revents & (POLLHUP | POLLERR))
+		if (pfds[0].revents & (POLLHUP | POLLERR))
 		{
 			break;
+		}
+		if (audioSlot >= 0 && (pfds[audioSlot].revents & POLLIN))
+		{
+			veilAudioManagerDrainNotify();
 		}
 
 		double now = veilAnimNowSec();

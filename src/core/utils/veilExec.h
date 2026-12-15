@@ -5,6 +5,7 @@
 
 void veilExecSpawnDetached(const char *command);
 void veilExecSpawnArgv(char *const argv[]);
+void veilExecSpawnArgvInDir(char *const argv[], const char *workingDir);
 bool veilExecFindInPath(const char *name, char *pathOut, int pathSize);
 bool veilExecRunCapture(const char *command, char *output, int outputSize);
 bool veilExecRunArgvCapture(char *const argv[], char *output, int outputSize);

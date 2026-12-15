@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/system/veilAudioBackend.h"
+#include "services/system/veilAudioManager.h"
+#include "services/system/veilAudioMixer.h"
 #include "services/system/veilNetworkBackend.h"
 #include "utils/veilExec.h"
 
@@ -109,11 +111,84 @@ static void testNetworkParsers(void)
 	check(strcmp(ssid, "LabNet") == 0 && sig == 80, "iw link values");
 }
 
+static void testAudioMixerParsers(void)
+{
+	const char *wpctlTxt =
+		"PipeWire 'pipewire-0' [1.0.0, user@host, cookie:123]\n"
+		"Audio\n"
+		" ├─ Devices:\n"
+		" │      40. Built-in Audio Analog Stereo     [alsa]\n"
+		" ├─ Sinks:\n"
+		" │  *   45. Analog Stereo                    [vol: 0.75]\n"
+		" │      46. HDMI Output                      [vol: 1.00 MUTED]\n"
+		" ├─ Sources:\n"
+		" │  *   47. Microphone                       [vol: 0.50 MUTED]\n"
+		" └─ Streams:\n"
+		"        62. Firefox\n"
+		"             63. output_FL       > Analog Stereo:playback_FL\n"
+		"Video\n"
+		" └─ Sinks:\n"
+		"        99. Camera\n";
+
+	VeilAudioSnapshot snap;
+	memset(&snap, 0, sizeof(snap));
+	snap.defaultOutputIndex = -1;
+	snap.defaultInputIndex = -1;
+	check(veilAudioParseWpctlStatus(wpctlTxt, &snap), "wpctl status parse");
+	check(snap.outputCount == 2 && snap.defaultOutputIndex == 0, "wpctl outputs");
+	check(strcmp(snap.outputs[0].id, "45") == 0 && snap.outputs[0].volumePercent == 75 && !snap.outputs[0].muted, "wpctl out 0");
+	check(strcmp(snap.outputs[1].id, "46") == 0 && snap.outputs[1].volumePercent == 100 && snap.outputs[1].muted, "wpctl out 1");
+	check(snap.inputCount == 1 && snap.defaultInputIndex == 0, "wpctl inputs");
+	check(strcmp(snap.inputs[0].id, "47") == 0 && snap.inputs[0].volumePercent == 50 && snap.inputs[0].muted, "wpctl in 0");
+	check(snap.streamCount == 1 && strcmp(snap.streams[0].id, "62") == 0 && strcmp(snap.streams[0].appName, "Firefox") == 0, "wpctl stream");
+
+	const char *pactlDevs =
+		"Sink #0\n"
+		"\tName: alsa_output.pci-0000.analog\n"
+		"\tDescription: Built-in Audio\n"
+		"\tMute: no\n"
+		"\tVolume: front-left: 45875 /  70% / -9.29 dB\n"
+		"Sink #1\n"
+		"\tName: alsa_output.pci-0000.analog.monitor\n"
+		"\tDescription: Monitor of Built-in Audio\n"
+		"\tMute: yes\n"
+		"\tVolume: front-left: 65536 / 100%\n";
+
+	VeilAudioDevice devs[4];
+	int defIdx = -1;
+	int devCount = veilAudioParsePactlDevices(pactlDevs, "alsa_output.pci-0000.analog", true, devs, 4, &defIdx);
+	check(devCount == 1 && defIdx == 0 && devs[0].isDefault && devs[0].volumePercent == 70, "pactl devices filter monitor");
+
+	const char *pactlStreams =
+		"Sink Input #14\n"
+		"\tMute: yes\n"
+		"\tVolume: front-left: 32768 /  50%\n"
+		"\tProperties:\n"
+		"\t\tmedia.name = \"AudioStream\"\n"
+		"\t\tapplication.name = \"Chromium\"\n";
+	VeilAudioStream streams[4];
+	int stCount = veilAudioParsePactlStreams(pactlStreams, streams, 4);
+	check(stCount == 1 && strcmp(streams[0].id, "14") == 0 && streams[0].muted && streams[0].volumePercent == 50, "pactl stream");
+	check(strcmp(streams[0].appName, "Chromium") == 0 && strcmp(streams[0].mediaName, "AudioStream") == 0, "pactl stream props");
+
+	char ctrls[8][64];
+	int cCount = veilAudioParseAmixerControls("Simple mixer control 'Master',0\nSimple mixer control 'Capture',0\n", ctrls, 8);
+	check(cCount == 2 && strcmp(ctrls[0], "Master") == 0 && strcmp(ctrls[1], "Capture") == 0, "amixer scontrols");
+}
+
 int main(void)
 {
 	testExecHelpers();
 	testAudioParsers();
+	testAudioMixerParsers();
 	testNetworkParsers();
+	check(veilAudioManagerShouldHandleEventLine("Event 'change' on sink #42"), "audio mgr sink event");
+	check(veilAudioManagerShouldHandleEventLine("Event 'new' on sink-input #17"), "audio mgr sink-input event");
+	check(veilAudioManagerShouldHandleEventLine("Event 'change' on source #11"), "audio mgr source event");
+	check(veilAudioManagerShouldHandleEventLine("Event 'change' on server #0"), "audio mgr server event");
+	check(veilAudioManagerShouldHandleEventLine("Event 'change' on card #3"), "audio mgr card event");
+	check(!veilAudioManagerShouldHandleEventLine("Event 'new' on client #99"), "audio mgr ignores client event");
+	check(!veilAudioManagerShouldHandleEventLine(""), "audio mgr ignores empty line");
 
 	if (gFailures > 0)
 	{

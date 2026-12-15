@@ -5,6 +5,7 @@
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
+#include "veilSettingsSound.h"
 #include "services/x11/veilX11.h"
 #include "utils/veilExec.h"
 #include "utils/veilLog.h"
@@ -178,6 +179,10 @@ void veilSettingsUpdateCursor(VeilState *state, double mx, double my)
 			{
 				next = veilSettingsPowerCursorAt(cx, cw, ch, mx, localY);
 			}
+			else if (gSet.tab == TAB_SOUND)
+			{
+				next = veilSettingsSoundCursorAt(cx, cw, ch, mx, localY);
+			}
 			else if (gSet.tab == TAB_ABOUT)
 			{
 				next = veilSettingsAboutCursorAt(mx, localY);
@@ -241,6 +246,7 @@ void veilSettingsInit(VeilState *state)
 	veilSettingsTabsInitCustomForm(state, &gSet.customForm);
 	veilSettingsSyncAnimImmediate(state);
 	veilSettingsDisplaysInit();
+	veilSettingsSoundInit();
 	veilSettingsKeyboardReset();
 	veilSettingsShortcutsReset();
 	veilSettingsAboutReset();
@@ -266,7 +272,8 @@ void veilSettingsRender(VeilState *state)
 
 	veilCanvasClear(c, t->panelSurface);
 
-	const char *tabLabels[SETTINGS_TAB_COUNT] = { "Appearance", "Dock", "Displays & Bar", "Wallpaper", "Keyboard", "Windows", "Power", NULL, "About System" };
+	const char *tabLabels[SETTINGS_TAB_COUNT] = { "Appearance", "Dock", "Displays & Bar", "Wallpaper", "Keyboard", "Windows", "Power", NULL, NULL, "About System" };
+	tabLabels[TAB_SOUND] = corbanI18nGet(state->translations, "settings.sound.tab", "Sound");
 	tabLabels[TAB_LANGUAGE] = corbanI18nGet(state->translations, "settings.language.tab", "Language");
 
 	double slide = mobile ? veilClamp(gSet.anim.mobileNavSlide.value, 0.0, 1.0) : 1.0;
@@ -291,7 +298,7 @@ void veilSettingsRender(VeilState *state)
 		veilDrawIcon(c, VEIL_ICON_LOGO, 26.0, 32.0, 18.0, t->accent);
 		veilDrawTextEllipsized(c, t->fontFamily, navW < 190.0 ? 13.5 : 15.0, true, t->textPrimary, 44.0, 37.0, navW - 56.0, "Gellium Settings");
 
-		static const VeilIconKind tabIcons[SETTINGS_TAB_COUNT] = { VEIL_ICON_PALETTE, VEIL_ICON_DOCK, VEIL_ICON_MONITOR, VEIL_ICON_IMAGE, VEIL_ICON_KEYBOARD, VEIL_ICON_SLIDERS, VEIL_ICON_BOLT, VEIL_ICON_GLOBE, VEIL_ICON_INFO };
+		static const VeilIconKind tabIcons[SETTINGS_TAB_COUNT] = { VEIL_ICON_PALETTE, VEIL_ICON_DOCK, VEIL_ICON_MONITOR, VEIL_ICON_IMAGE, VEIL_ICON_KEYBOARD, VEIL_ICON_SLIDERS, VEIL_ICON_BOLT, VEIL_ICON_VOLUME_HIGH, VEIL_ICON_GLOBE, VEIL_ICON_INFO };
 
 		double tabPos = veilClamp(gSet.anim.sidebarTab.value, -0.05, (double)(SETTINGS_TAB_COUNT - 1) + 0.05);
 		if (gSet.tab != TAB_ABOUT && tabPos > (double)(TAB_ABOUT - 1))
@@ -385,6 +392,10 @@ void veilSettingsRender(VeilState *state)
 	else if (gSet.tab == TAB_POWER)
 	{
 		veilSettingsPowerRender(c, state, cx, cw, ch);
+	}
+	else if (gSet.tab == TAB_SOUND)
+	{
+		veilSettingsSoundRender(c, state, cx, cw, ch);
 	}
 	else if (gSet.tab == TAB_ABOUT)
 	{
@@ -547,6 +558,10 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 		{
 			gSet.drag = DRAG_BRIGHTNESS;
 		}
+	}
+	else if (gSet.tab == TAB_SOUND)
+	{
+		veilSettingsSoundMouseDown(state, cx, cw, ch, mx, my);
 	}
 	else if (gSet.tab == TAB_ABOUT)
 	{

@@ -5,6 +5,7 @@
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
+#include "veilSettingsSound.h"
 #include "utils/veilLog.h"
 
 #include <X11/keysym.h>
@@ -223,6 +224,11 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 		veilSettingsRender(state);
 		return true;
 	}
+	if (r->tab == TAB_SOUND && veilSettingsSoundKey(state, sym))
+	{
+		veilSettingsRender(state);
+		return true;
+	}
 	if (r->tab == TAB_ABOUT && veilSettingsAboutKey(sym))
 	{
 		veilSettingsRender(state);
@@ -241,10 +247,15 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 		veilSettingsShortcutsReset();
 		veilSettingsLanguageReset();
 		veilSettingsPowerReset();
+		veilSettingsSoundReset();
 		veilSettingsAboutReset();
 		if (r->tab == TAB_DISPLAYS)
 		{
 			veilSettingsDisplaysRefresh(state);
+		}
+		else if (r->tab == TAB_SOUND)
+		{
+			veilSettingsSoundRefresh(state);
 		}
 		else if (r->tab == TAB_LANGUAGE)
 		{

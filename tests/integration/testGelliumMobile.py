@@ -246,6 +246,7 @@ def main():
 		time.sleep(0.4)
 		assert wm.poll() is None, "gellium-wm exited prematurely"
 
+		env["GELLIUM_NO_AUTOSTART"] = "1"
 		shell = subprocess.Popen([os.path.join(BUILD_DIR, "gellium-shell")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 		time.sleep(1.0)
 		assert shell.poll() is None, "gellium-shell exited prematurely"

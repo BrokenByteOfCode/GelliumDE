@@ -18,6 +18,10 @@ typedef struct
 } VeilMediaInfo;
 
 bool veilMediaQuery(VeilMediaInfo *out);
+void veilMediaRequestRefresh(void);
+void veilMediaGetCached(VeilMediaInfo *out);
+bool veilMediaConsumeSnapshot(VeilMediaInfo *out);
+void veilMediaShutdown(void);
 void veilMediaTogglePlayPause(const VeilMediaInfo *info);
 void veilMediaNext(const VeilMediaInfo *info);
 void veilMediaPrev(const VeilMediaInfo *info);

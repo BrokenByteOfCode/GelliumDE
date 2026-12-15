@@ -321,7 +321,16 @@ void compVkRenderFrame(
 	}
 
 	double tWaitStart = vkNowMs();
-	vkWaitForFences(ctx->device, 1, &ctx->inFlightFence, VK_TRUE, 2000000000ULL);
+	if (ctx->inFlightPending)
+	{
+		VkResult waitRes = vkWaitForFences(ctx->device, 1, &ctx->inFlightFence, VK_TRUE, 2000000000ULL);
+		if (waitRes != VK_SUCCESS)
+		{
+			ctx->swapDirty = true;
+			return;
+		}
+		ctx->inFlightPending = false;
+	}
 
 	uint32_t imgIdx = 0;
 	VkResult acq = vkAcquireNextImageKHR(ctx->device, ctx->swapchain, 2000000000ULL, ctx->imageAvailSem, VK_NULL_HANDLE, &imgIdx);
@@ -350,6 +359,7 @@ void compVkRenderFrame(
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	if (vkBeginCommandBuffer(ctx->cmdBuf, &beginInfo) != VK_SUCCESS)
 	{
+		ctx->swapDirty = true;
 		return;
 	}
 
@@ -608,6 +618,7 @@ void compVkRenderFrame(
 
 	if (vkEndCommandBuffer(ctx->cmdBuf) != VK_SUCCESS)
 	{
+		ctx->swapDirty = true;
 		return;
 	}
 
@@ -630,6 +641,7 @@ void compVkRenderFrame(
 		ctx->swapDirty = true;
 		return;
 	}
+	ctx->inFlightPending = true;
 	double tPresStart = vkNowMs();
 	comp->perf.lastDrawMs = tPresStart - tDrawStart;
 

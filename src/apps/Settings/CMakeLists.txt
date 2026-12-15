@@ -36,6 +36,8 @@ add_executable(gellium-settings
 	tabs/general/veilSettingsPower.c
 	tabs/general/veilSettingsAbout.c
 	tabs/general/veilSettingsAboutText.c
+	tabs/sound/veilSettingsSound.c
+	tabs/sound/veilSettingsSoundInput.c
 )
 target_compile_definitions(gellium-settings PRIVATE
 	GELLIUM_LANGUAGE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/gellium/language"
@@ -53,10 +55,12 @@ target_include_directories(gellium-settings PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/displays"
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/keyboard"
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/general"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/sound"
 	"${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(gellium-settings PRIVATE
 	gellium_de_services
+	pthread
 )
 target_compile_options(gellium-settings PRIVATE
 	-Wall

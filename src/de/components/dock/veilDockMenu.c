@@ -317,10 +317,10 @@ void veilDockMenuOpen(VeilState *state, const DockInstance *dock, int itemIndex)
 	gMenuSpring.target = 1.0;
 
 	XMapRaised(state->display, gMenuWin);
-	XGrabPointer(
+	int ptrGrab = XGrabPointer(
 		state->display,
 		gMenuWin,
-		True,
+		False,
 		ButtonPressMask | PointerMotionMask | LeaveWindowMask,
 		GrabModeAsync,
 		GrabModeAsync,
@@ -328,7 +328,12 @@ void veilDockMenuOpen(VeilState *state, const DockInstance *dock, int itemIndex)
 		None,
 		CurrentTime
 	);
-	XGrabKeyboard(state->display, gMenuWin, True, GrabModeAsync, GrabModeAsync, CurrentTime);
+	if (ptrGrab != GrabSuccess)
+	{
+		veilDockMenuClose(state);
+		return;
+	}
+	XGrabKeyboard(state->display, gMenuWin, False, GrabModeAsync, GrabModeAsync, CurrentTime);
 	XFlush(state->display);
 	veilDockMenuRender(state);
 }
@@ -458,9 +463,24 @@ static void executeMenuRow(VeilState *state, int rowIdx)
 
 bool veilDockMenuHandleEvent(VeilState *state, const XEvent *ev)
 {
-	if (!gMenuOpen || !gMenuMapped || gMenuWin == None || ev == NULL || ev->xany.window != gMenuWin)
+	if (!gMenuOpen || !gMenuMapped || gMenuWin == None || ev == NULL)
 	{
 		return false;
+	}
+
+	if (ev->xany.window != gMenuWin)
+	{
+		if (ev->type == ButtonPress)
+		{
+			veilDockMenuClose(state);
+		}
+		return false;
+	}
+
+	if (ev->type == UnmapNotify)
+	{
+		veilDockMenuClose(state);
+		return true;
 	}
 
 	if (ev->type == Expose && ev->xexpose.count == 0)

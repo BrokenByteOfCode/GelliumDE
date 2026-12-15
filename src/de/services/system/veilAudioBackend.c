@@ -8,6 +8,32 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
+
+bool veilAudioHasServerSocket(void)
+{
+	const char *pulseServer = getenv("PULSE_SERVER");
+	if (pulseServer != NULL && pulseServer[0] != '\0')
+	{
+		return true;
+	}
+
+	const char *runtimeDir = getenv("XDG_RUNTIME_DIR");
+	if (runtimeDir == NULL || runtimeDir[0] == '\0')
+	{
+		return false;
+	}
+
+	char path[512];
+	snprintf(path, sizeof(path), "%.460s/pipewire-0", runtimeDir);
+	if (access(path, F_OK) == 0)
+	{
+		return true;
+	}
+
+	snprintf(path, sizeof(path), "%.460s/pulse/native", runtimeDir);
+	return access(path, F_OK) == 0;
+}
 
 static char gAlsaControl[16] = "Master";
 
@@ -203,7 +229,7 @@ bool veilAudioParseBsdMixer(const char *text, int *percentOut, bool *mutedOut)
 
 static bool queryWpctl(int *percentOut, bool *mutedOut)
 {
-	if (!veilExecFindInPath("wpctl", NULL, 0))
+	if (!veilAudioHasServerSocket() || !veilExecFindInPath("wpctl", NULL, 0))
 	{
 		return false;
 	}
@@ -218,7 +244,7 @@ static bool queryWpctl(int *percentOut, bool *mutedOut)
 
 static bool queryPactl(int *percentOut, bool *mutedOut)
 {
-	if (!veilExecFindInPath("pactl", NULL, 0))
+	if (!veilAudioHasServerSocket() || !veilExecFindInPath("pactl", NULL, 0))
 	{
 		return false;
 	}

@@ -390,6 +390,7 @@ def main():
 		env["GELLIUM_WM_PID"] = str(wm.pid)
 		time.sleep(0.45)
 
+		env["GELLIUM_NO_AUTOSTART"] = "1"
 		shell = subprocess.Popen([os.path.join(BUILD_DIR, "gellium-shell"), "--no-boot-splash"], env=env)
 		procs.append(shell)
 		time.sleep(0.7)

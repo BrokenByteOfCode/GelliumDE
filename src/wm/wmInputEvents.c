@@ -80,6 +80,7 @@ void wmInputHandleButtonPress(WmState *state, const XButtonEvent *ev)
 	{
 		if (state->edgeWins[i] != None && ev->window == state->edgeWins[i])
 		{
+			XAllowEvents(state->display, AsyncPointer, ev->time);
 			WmClient *active = wmClientFind(state, state->activeClient);
 			if (active && ev->button == Button1)
 			{
@@ -111,6 +112,8 @@ void wmInputHandleButtonPress(WmState *state, const XButtonEvent *ev)
 		XAllowEvents(state->display, ReplayPointer, ev->time);
 		return;
 	}
+
+	XAllowEvents(state->display, AsyncPointer, ev->time);
 
 	WmClient *byFrame = wmClientFindByFrame(state, ev->window);
 	if (!byFrame)
@@ -405,6 +408,8 @@ void wmInputHandleMotionNotify(WmState *state, const XMotionEvent *ev)
 		return;
 	}
 
+	XAllowEvents(state->display, AsyncPointer, ev->time);
+
 	WmClient *byFrame = wmClientFindByFrame(state, ev->window);
 	if (!byFrame)
 	{
@@ -434,6 +439,8 @@ void wmInputHandleMotionNotify(WmState *state, const XMotionEvent *ev)
 
 void wmInputHandleLeaveNotify(WmState *state, const XCrossingEvent *ev)
 {
+	XAllowEvents(state->display, AsyncPointer, ev->time);
+
 	WmClient *byFrame = wmClientFindByFrame(state, ev->window);
 	if (!byFrame || state->dragMode != WM_DRAG_NONE)
 	{

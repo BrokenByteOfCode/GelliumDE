@@ -14,9 +14,12 @@
 #include "components/switcher/veilSwitcher.h"
 #include "renderer/veilRenderer.h"
 #include "services/apps/veilApps.h"
+#include "services/autostart/veilAutostart.h"
+#include "services/media/veilMedia.h"
 #include "services/notify/veilNotifyService.h"
 #include "services/power/veilPower.h"
 #include "services/snap/veilSnap.h"
+#include "services/system/veilAudioManager.h"
 #include "services/system/veilSystem.h"
 #include "services/system/veilKeyboard.h"
 #include "services/theme/veilThemeSync.h"
@@ -127,11 +130,16 @@ static void handleSystemResume(VeilState *state)
 int main(int argc, char **argv)
 {
 	bool noBootSplash = false;
+	bool noAutostart = false;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp(argv[i], "--no-boot-splash") == 0)
 		{
 			noBootSplash = true;
+		}
+		else if (strcmp(argv[i], "--no-autostart") == 0)
+		{
+			noAutostart = true;
 		}
 	}
 	const char *noBootEnv = getenv("GELLIUM_NO_BOOT_SPLASH");
@@ -248,6 +256,11 @@ int main(int argc, char **argv)
 	veilBarRenderAll(&state);
 	veilDockRenderAll(&state);
 
+	if (!noAutostart)
+	{
+		veilAutostartRun(state.config.terminalCommand);
+	}
+
 	int xfd = ConnectionNumber(state.display);
 	double lastFrame = veilAnimNowSec();
 	double lastSuspendOffset = veilAnimBoottimeSec() - lastFrame;
@@ -260,7 +273,8 @@ int main(int argc, char **argv)
 	while (state.running && !gSignalStop)
 	{
 		int dbusFd = veilNotifyServiceGetFd();
-		struct pollfd fds[3];
+		int audioFd = veilAudioManagerGetNotifyFd();
+		struct pollfd fds[4];
 		int nfds = 0;
 
 		fds[nfds].fd = xfd;
@@ -288,6 +302,16 @@ int main(int argc, char **argv)
 			nfds++;
 		}
 
+		int audioSlot = -1;
+		if (audioFd >= 0)
+		{
+			audioSlot = nfds;
+			fds[nfds].fd = audioFd;
+			fds[nfds].events = POLLIN;
+			fds[nfds].revents = 0;
+			nfds++;
+		}
+
 		int timeoutMs = 60;
 		if (wasAnimating)
 		{
@@ -310,6 +334,11 @@ int main(int argc, char **argv)
 		if (dbusSlot >= 0 && (fds[dbusSlot].revents & (POLLHUP | POLLERR)))
 		{
 			veilNotifyServiceShutdown();
+		}
+
+		if (audioSlot >= 0 && (fds[audioSlot].revents & POLLIN))
+		{
+			veilAudioManagerDrainNotify();
 		}
 
 		double now = veilAnimNowSec();
@@ -621,6 +650,7 @@ int main(int argc, char **argv)
 	snprintf(restartExe, sizeof(restartExe), "%s", state.executablePath);
 
 	veilSystemStopAsync();
+	veilMediaShutdown();
 	veilIpcCloseServer(ipcFd, socketPath);
 	veilNotifyServiceShutdown();
 	veilTrayShutdown(&state);

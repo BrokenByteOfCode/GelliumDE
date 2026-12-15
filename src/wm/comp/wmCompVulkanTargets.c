@@ -412,6 +412,8 @@ bool compVkRebuildOffscreens(CompVkContext *ctx, int width, int height)
 bool compVkRebuildSwapchain(CompVkContext *ctx)
 {
 	vkDeviceWaitIdle(ctx->device);
+	ctx->inFlightPending = false;
+	ctx->uploadPending = false;
 	XSync(ctx->display, False);
 	if (ctx->vkDisplay != NULL)
 	{

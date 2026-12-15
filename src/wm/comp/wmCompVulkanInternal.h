@@ -77,6 +77,8 @@ typedef struct
 	VkFence uploadFence;
 	VkSemaphore imageAvailSem;
 	VkSemaphore renderDoneSem;
+	bool inFlightPending;
+	bool uploadPending;
 
 	bool hasDmaBuf;
 	bool hasDrmModifier;

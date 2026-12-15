@@ -577,6 +577,7 @@ int main(int argc, char **argv)
 			dispatchEvent(&state, &ev);
 		}
 		wmInputPumpSyncResize(&state);
+		wmInputLayoutGestureTick(&state);
 		XFlush(state.display);
 		double nowRibbonSec = wmNowSec();
 		double ribbonDt = nowRibbonSec - lastRibbonTickSec;

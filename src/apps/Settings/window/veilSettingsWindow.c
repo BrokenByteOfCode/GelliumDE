@@ -3,6 +3,7 @@
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
+#include "veilSettingsSound.h"
 #include "services/x11/veilX11.h"
 #include "ui/x11/veilUiInputX11.h"
 
@@ -56,6 +57,10 @@ bool veilSettingsUpdate(VeilState *state, double dt)
 	}
 	active |= veilSettingsDisplaysUpdate(state, dt);
 	active |= veilSettingsPowerUpdate(state, dt);
+	if (r->tab == TAB_SOUND)
+	{
+		active |= veilSettingsSoundUpdate(state, dt);
+	}
 	if (r->tab == TAB_LANGUAGE)
 	{
 		active |= veilSettingsLanguageUpdate(state, dt);
@@ -84,6 +89,7 @@ void veilSettingsClose(VeilState *state)
 	veilSettingsShortcutsReset();
 	veilSettingsLanguageReset();
 	veilSettingsPowerReset();
+	veilSettingsSoundReset();
 	veilSettingsAboutReset();
 
 	if (r->win != None && state->display != NULL)
@@ -217,6 +223,10 @@ void veilSettingsOpen(VeilState *state, int monitorIndex)
 	veilSettingsTabsInitCustomForm(state, &r->customForm);
 	veilSettingsSyncAnimImmediate(state);
 	veilSettingsDisplaysRefresh(state);
+	if (r->tab == TAB_SOUND)
+	{
+		veilSettingsSoundRefresh(state);
+	}
 	veilSettingsKeyboardReset();
 	veilSettingsShortcutsReset();
 	veilSettingsAboutReset();
@@ -357,6 +367,13 @@ static void handleMotionNotify(VeilState *state, const XEvent *ev)
 		veilSettingsComputeContentArea(&cx, &cw);
 		needRedraw |= veilSettingsPowerMouseMove(state, cx, cw, ch, mx, localY);
 	}
+	else if (r->tab == TAB_SOUND)
+	{
+		double cx = 0.0;
+		double cw = 0.0;
+		veilSettingsComputeContentArea(&cx, &cw);
+		needRedraw |= veilSettingsSoundMouseMove(state, cx, cw, ch, mx, localY);
+	}
 	else if (r->tab == TAB_WALLPAPER)
 	{
 		double cx = 0.0;
@@ -474,6 +491,16 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 		return true;
 	}
 
+	if (r->tab == TAB_SOUND && (ev->xbutton.button == Button4 || ev->xbutton.button == Button5))
+	{
+		int dir = ev->xbutton.button == Button4 ? -1 : 1;
+		if (veilSettingsSoundScroll(state, (double)r->winH, dir) && state->config.reducedMotion)
+		{
+			veilSettingsRender(state);
+		}
+		return true;
+	}
+
 	if (ev->xbutton.button == 8)
 	{
 		if (veilSettingsNavigateBack(state))
@@ -542,10 +569,15 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 				veilSettingsShortcutsReset();
 				veilSettingsLanguageReset();
 				veilSettingsPowerReset();
+				veilSettingsSoundReset();
 				veilSettingsAboutReset();
 				if (r->tab == TAB_DISPLAYS)
 				{
 					veilSettingsDisplaysRefresh(state);
+				}
+				else if (r->tab == TAB_SOUND)
+				{
+					veilSettingsSoundRefresh(state);
 				}
 				else if (r->tab == TAB_LANGUAGE)
 				{
@@ -672,6 +704,10 @@ bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 		{
 			veilSettingsShortcutsMouseUp(&r->customForm);
 			veilSettingsKeyboardMouseUp(state);
+			if (r->tab == TAB_SOUND)
+			{
+				veilSettingsSoundMouseUp(state);
+			}
 		}
 		if (r->tab == TAB_DISPLAYS)
 		{
@@ -726,6 +762,7 @@ void veilSettingsDestroy(VeilState *state)
 	veilSettingsClose(state);
 	veilSettingsCleanupWallpaperPicker();
 	veilSettingsWallpaperCleanup();
+	veilSettingsSoundShutdown();
 	if (r->target != NULL)
 	{
 		veilRenderTargetDestroy(r->target);

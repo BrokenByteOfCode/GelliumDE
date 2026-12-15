@@ -165,6 +165,15 @@ installer_install()
 	for system_icon_file in "${PROJECT_DIR}"/data/icons/systems/*.png; do
 		installer_install_file "${system_icon_file}" "${systems_icons_dir}/${system_icon_file##*/}" 0644
 	done
+	local sounds_dir="${language_data_dir}/gellium/sounds"
+	if [[ "${INSTALL_MODE}" == "system" ]] && ((EUID != 0)) && installer_needs_privilege "${sounds_dir}"; then
+		NEEDS_PRIVILEGE=1
+		installer_request_privilege
+		installer_run_privileged install -d -m 0755 "${sounds_dir}"
+	else
+		install -d -m 0755 "${sounds_dir}"
+	fi
+	installer_install_file "${PROJECT_DIR}/data/sounds/bell-window-system.wav" "${sounds_dir}/bell-window-system.wav" 0644
 	installer_install_portal_files
 
 	local apps_dir="${language_data_dir}/applications"
@@ -236,6 +245,7 @@ installer_uninstall()
 		"${language_data_dir}/gellium/language/belarusian.toml"
 		"${language_data_dir}/gellium/icons/flags.png"
 		"${language_data_dir}/gellium/icons/systems"
+		"${language_data_dir}/gellium/sounds/bell-window-system.wav"
 		"${language_data_dir}/icons/hicolor/128x128/apps/gellium-file-manager.png"
 		"${language_data_dir}/applications/gellium-file-manager.desktop"
 		"${portal_descriptor_dir}/gellium.portal"

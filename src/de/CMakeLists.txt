@@ -5,6 +5,10 @@ add_library(gellium_de_services STATIC
 	services/display/veilDisplay.c
 	services/display/veilDisplayRandr.c
 	services/power/veilPower.c
+	services/system/veilAudioBackend.c
+	services/system/veilAudioManager.c
+	services/system/veilAudioMixer.c
+	services/system/veilAudioMixerParse.c
 	services/wallpaper/veilWallpaper.c
 	services/wallpaper/veilWallpaperRender.c
 	services/theme/veilKeysSync.c
@@ -27,6 +31,7 @@ target_link_libraries(gellium_de_services PUBLIC
 	${XRENDER_LIBRARIES}
 	${XFIXES_LIBRARIES}
 	${XCOMPOSITE_LIBRARIES}
+	pthread
 )
 target_compile_options(gellium_de_services PRIVATE
 	-Wall
@@ -39,9 +44,9 @@ add_executable(gellium-shell
 	main.c
 	ipc/veilIpcCommands.c
 	services/apps/veilApps.c
+	services/autostart/veilAutostart.c
 	services/media/veilMedia.c
 	services/system/veilSystem.c
-	services/system/veilAudioBackend.c
 	services/system/veilNetworkBackend.c
 	services/system/veilKeyboard.c
 	services/notify/veilNotifyService.c

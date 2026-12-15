@@ -499,6 +499,26 @@ static void addSuperCode(WmState *state, KeySym sym)
 	state->layoutSuperCodes[state->layoutSuperCount++] = code;
 }
 
+static bool isAnySuperPhysicallyHeld(const WmState *state)
+{
+	if (state == NULL || state->display == NULL || state->layoutSuperCount <= 0)
+	{
+		return false;
+	}
+
+	char keys[32];
+	XQueryKeymap(state->display, keys);
+	for (int i = 0; i < state->layoutSuperCount; i++)
+	{
+		KeyCode kc = state->layoutSuperCodes[i];
+		if (kc != 0 && (keys[kc >> 3] & (1 << (kc & 7))) != 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 static void promoteLayoutGesture(WmState *state)
 {
 	if (state->layoutGestureShown)
@@ -509,6 +529,8 @@ static void promoteLayoutGesture(WmState *state)
 	state->layoutGestureShown = true;
 	veilIpcSend("layout-gesture-start");
 }
+
+static void endLayoutGesture(WmState *state);
 
 static void beginLayoutGesture(WmState *state)
 {
@@ -541,6 +563,11 @@ static void beginLayoutGesture(WmState *state)
 	addSuperCode(state, XK_Meta_L);
 	addSuperCode(state, XK_Meta_R);
 	XFlush(state->display);
+	if (!isAnySuperPhysicallyHeld(state))
+	{
+		endLayoutGesture(state);
+		return;
+	}
 }
 
 static void endLayoutGesture(WmState *state)
@@ -582,6 +609,23 @@ void wmInputCancelLayoutGesture(WmState *state)
 
 static void handleLayoutGestureKeyPress(WmState *state, const XKeyEvent *ev)
 {
+	if (!isAnySuperPhysicallyHeld(state))
+	{
+		endLayoutGesture(state);
+		return;
+	}
+
+	if (XLookupKeysym((XKeyEvent *)ev, 0) == XK_Escape)
+	{
+		bool wasShown = state->layoutGestureShown;
+		wmInputCancelLayoutGesture(state);
+		if (wasShown)
+		{
+			veilIpcSend("layout-gesture-end");
+		}
+		return;
+	}
+
 	if (ev->keycode != state->layoutSpaceCode)
 	{
 		return;
@@ -641,12 +685,18 @@ void wmInputHandleKeyRelease(WmState *state, const XKeyEvent *ev)
 
 void wmInputLayoutGestureTick(WmState *state)
 {
-	if (!state->layoutGestureActive || state->layoutGestureShown)
+	if (!state->layoutGestureActive)
 	{
 		return;
 	}
 
-	if (layoutNowSec() - state->layoutGestureStartSec >= 0.22)
+	if (!isAnySuperPhysicallyHeld(state))
+	{
+		endLayoutGesture(state);
+		return;
+	}
+
+	if (!state->layoutGestureShown && layoutNowSec() - state->layoutGestureStartSec >= 0.22)
 	{
 		promoteLayoutGesture(state);
 	}
@@ -654,9 +704,9 @@ void wmInputLayoutGestureTick(WmState *state)
 
 int wmInputLayoutGesturePollMs(WmState *state)
 {
-	if (state->layoutGestureActive && !state->layoutGestureShown)
+	if (state->layoutGestureActive)
 	{
-		return 8;
+		return 16;
 	}
 
 	return -1;

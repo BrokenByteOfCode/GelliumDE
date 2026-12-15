@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +13,15 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+
+static int64_t execNowMs(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + (int64_t)(ts.tv_nsec / 1000000);
+}
 
 static void closeInheritedFds(void)
 {
@@ -69,7 +78,7 @@ void veilExecSpawnDetached(const char *command)
 	waitpid(pid, NULL, 0);
 }
 
-void veilExecSpawnArgv(char *const argv[])
+void veilExecSpawnArgvInDir(char *const argv[], const char *workingDir)
 {
 	if (argv == NULL || argv[0] == NULL)
 	{
@@ -89,6 +98,22 @@ void veilExecSpawnArgv(char *const argv[])
 		if (grandchild == 0)
 		{
 			closeInheritedFds();
+			int devnull = open("/dev/null", O_RDWR);
+			if (devnull >= 0)
+			{
+				dup2(devnull, STDIN_FILENO);
+				if (devnull > 2)
+				{
+					close(devnull);
+				}
+			}
+			if (workingDir != NULL && workingDir[0] != '\0')
+			{
+				if (chdir(workingDir) != 0)
+				{
+					fprintf(stderr, "gellium-shell: chdir failed for %s: %s\n", workingDir, strerror(errno));
+				}
+			}
 			execvp(argv[0], argv);
 			_exit(127);
 		}
@@ -97,6 +122,11 @@ void veilExecSpawnArgv(char *const argv[])
 	}
 
 	waitpid(pid, NULL, 0);
+}
+
+void veilExecSpawnArgv(char *const argv[])
+{
+	veilExecSpawnArgvInDir(argv, NULL);
 }
 
 static bool isExecutableFile(const char *path)
@@ -243,13 +273,45 @@ bool veilExecRunArgvCapture(char *const argv[], char *output, int outputSize)
 	}
 
 	close(pipefd[1]);
+	int rflags = fcntl(pipefd[0], F_GETFL, 0);
+	if (rflags >= 0)
+	{
+		fcntl(pipefd[0], F_SETFL, rflags | O_NONBLOCK);
+	}
+
+	int64_t deadlineMs = execNowMs() + 1500;
+	bool timedOut = false;
 	size_t total = 0;
 	while (total < (size_t)(outputSize - 1))
 	{
+		int64_t remaining = deadlineMs - execNowMs();
+		if (remaining <= 0)
+		{
+			timedOut = true;
+			break;
+		}
+		struct pollfd pfd;
+		pfd.fd = pipefd[0];
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		int prc = poll(&pfd, 1, (int)remaining);
+		if (prc < 0)
+		{
+			if (errno == EINTR)
+			{
+				continue;
+			}
+			break;
+		}
+		if (prc == 0)
+		{
+			timedOut = true;
+			break;
+		}
 		ssize_t n = read(pipefd[0], output + total, (size_t)(outputSize - 1) - total);
 		if (n < 0)
 		{
-			if (errno == EINTR)
+			if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
 			{
 				continue;
 			}
@@ -265,12 +327,40 @@ bool veilExecRunArgvCapture(char *const argv[], char *output, int outputSize)
 	close(pipefd[0]);
 
 	int status = 0;
-	while (waitpid(pid, &status, 0) < 0)
+	if (timedOut)
 	{
-		if (errno != EINTR)
+		kill(pid, SIGKILL);
+		while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
 		{
+		}
+		return false;
+	}
+
+	for (;;)
+	{
+		pid_t done = waitpid(pid, &status, WNOHANG);
+		if (done == pid)
+		{
+			break;
+		}
+		if (done < 0)
+		{
+			if (errno == EINTR)
+			{
+				continue;
+			}
 			return false;
 		}
+		if (execNowMs() >= deadlineMs)
+		{
+			kill(pid, SIGKILL);
+			while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+			{
+			}
+			return false;
+		}
+		struct timespec nap = { 0, 5000000L };
+		nanosleep(&nap, NULL);
 	}
 	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
@@ -463,6 +553,12 @@ bool veilIpcSend(const char *cmd)
 		return false;
 	}
 
+	int flags = fcntl(fd, F_GETFL, 0);
+	if (flags >= 0)
+	{
+		fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+	}
+
 	struct sockaddr_un addr;
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
@@ -470,11 +566,38 @@ bool veilIpcSend(const char *cmd)
 
 	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0)
 	{
-		close(fd);
-		return false;
+		if (errno != EINPROGRESS)
+		{
+			close(fd);
+			return false;
+		}
+		struct pollfd pfd;
+		pfd.fd = fd;
+		pfd.events = POLLOUT;
+		pfd.revents = 0;
+		if (poll(&pfd, 1, 200) <= 0 || (pfd.revents & POLLOUT) == 0)
+		{
+			close(fd);
+			return false;
+		}
+		int soErr = 0;
+		socklen_t soLen = (socklen_t)sizeof(soErr);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &soLen) < 0 || soErr != 0)
+		{
+			close(fd);
+			return false;
+		}
 	}
 
-	ssize_t written = write(fd, cmd, strlen(cmd));
+	struct pollfd wpfd;
+	wpfd.fd = fd;
+	wpfd.events = POLLOUT;
+	wpfd.revents = 0;
+	ssize_t written = -1;
+	if (poll(&wpfd, 1, 200) > 0 && (wpfd.revents & POLLOUT))
+	{
+		written = send(fd, cmd, strlen(cmd), MSG_NOSIGNAL);
+	}
 	close(fd);
 	return written > 0;
 }

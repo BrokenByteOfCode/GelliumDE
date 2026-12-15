@@ -55,8 +55,15 @@ static bool supportsDrmModifierSampled(CompVkContext *ctx, VkFormat fmt, uint64_
 
 static bool submitSingleTimeUploadRect(CompVkContext *ctx, CompVkTexture *tex, bool firstInit, int rx, int ry, int rw, int rh)
 {
-	vkWaitForFences(ctx->device, 1, &ctx->uploadFence, VK_TRUE, 2000000000ULL);
-	vkResetFences(ctx->device, 1, &ctx->uploadFence);
+	if (ctx->uploadPending)
+	{
+		VkResult waitRes = vkWaitForFences(ctx->device, 1, &ctx->uploadFence, VK_TRUE, 2000000000ULL);
+		if (waitRes != VK_SUCCESS)
+		{
+			return false;
+		}
+		ctx->uploadPending = false;
+	}
 	vkResetCommandBuffer(ctx->uploadCmdBuf, 0);
 
 	VkCommandBufferBeginInfo beginInfo;
@@ -125,6 +132,8 @@ static bool submitSingleTimeUploadRect(CompVkContext *ctx, CompVkTexture *tex, b
 		return false;
 	}
 
+	vkResetFences(ctx->device, 1, &ctx->uploadFence);
+
 	VkSubmitInfo submit;
 	memset(&submit, 0, sizeof(submit));
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -135,6 +144,7 @@ static bool submitSingleTimeUploadRect(CompVkContext *ctx, CompVkTexture *tex, b
 	{
 		return false;
 	}
+	ctx->uploadPending = true;
 	return true;
 }
 
@@ -608,7 +618,15 @@ void compVkTexUpdateRegion(
 		return;
 	}
 
-	vkWaitForFences(ctx->device, 1, &ctx->uploadFence, VK_TRUE, 2000000000ULL);
+	if (ctx->uploadPending)
+	{
+		VkResult waitRes = vkWaitForFences(ctx->device, 1, &ctx->uploadFence, VK_TRUE, 2000000000ULL);
+		if (waitRes != VK_SUCCESS)
+		{
+			return;
+		}
+		ctx->uploadPending = false;
+	}
 	if (compVkCopyPixmapRectToStaging(ctx, tex, pixmap, rx, ry, rw, rh))
 	{
 		submitSingleTimeUploadRect(ctx, tex, false, rx, ry, rw, rh);
@@ -624,7 +642,13 @@ void compVkTexDestroy(WmComp *comp, void *texHandle)
 	CompVkContext *ctx = (CompVkContext *)comp->backendData;
 	CompVkTexture *tex = (CompVkTexture *)texHandle;
 
-	vkWaitForFences(ctx->device, 1, &ctx->inFlightFence, VK_TRUE, 2000000000ULL);
+	if (ctx->inFlightPending)
+	{
+		if (vkWaitForFences(ctx->device, 1, &ctx->inFlightFence, VK_TRUE, 2000000000ULL) == VK_SUCCESS)
+		{
+			ctx->inFlightPending = false;
+		}
+	}
 
 	if (tex->descSet != VK_NULL_HANDLE)
 	{

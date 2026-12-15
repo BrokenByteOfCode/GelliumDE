@@ -5,10 +5,21 @@
 
 #include <ctype.h>
 #include <dbus/dbus.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
+
+static pthread_mutex_t gMediaMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gMediaCond = PTHREAD_COND_INITIALIZER;
+static pthread_t gMediaThread;
+static bool gMediaThreadStarted = false;
+static bool gMediaThreadRunning = false;
+static bool gMediaRefreshRequested = false;
+static bool gMediaSnapshotDirty = false;
+static VeilMediaInfo gMediaSnapshot;
 
 static int hexVal(char c)
 {
@@ -405,8 +416,37 @@ static bool isGenericStreamName(const char *name)
 		strcasecmp(name, "Simple DirectMedia Layer") == 0;
 }
 
+static bool hasAudioServerSocket(void)
+{
+	const char *pulseServer = getenv("PULSE_SERVER");
+	if (pulseServer != NULL && pulseServer[0] != '\0')
+	{
+		return true;
+	}
+
+	const char *runtimeDir = getenv("XDG_RUNTIME_DIR");
+	if (runtimeDir == NULL || runtimeDir[0] == '\0')
+	{
+		return false;
+	}
+
+	char path[VEIL_PATH_MAX];
+	snprintf(path, sizeof(path), "%.460s/pipewire-0", runtimeDir);
+	if (access(path, F_OK) == 0)
+	{
+		return true;
+	}
+
+	snprintf(path, sizeof(path), "%.460s/pulse/native", runtimeDir);
+	return access(path, F_OK) == 0;
+}
+
 static bool queryPactlStreams(VeilMediaInfo *out)
 {
+	if (!hasAudioServerSocket())
+	{
+		return false;
+	}
 	if (!veilExecFindInPath("pactl", NULL, 0))
 	{
 		return false;
@@ -652,4 +692,103 @@ void veilMediaNext(const VeilMediaInfo *info)
 void veilMediaPrev(const VeilMediaInfo *info)
 {
 	invokeMprisMethod(info, "Previous");
+}
+
+static void *mediaWorkerThread(void *arg)
+{
+	(void)arg;
+	for (;;)
+	{
+		pthread_mutex_lock(&gMediaMutex);
+		while (gMediaThreadRunning && !gMediaRefreshRequested)
+		{
+			pthread_cond_wait(&gMediaCond, &gMediaMutex);
+		}
+		if (!gMediaThreadRunning)
+		{
+			pthread_mutex_unlock(&gMediaMutex);
+			break;
+		}
+		gMediaRefreshRequested = false;
+		pthread_mutex_unlock(&gMediaMutex);
+
+		VeilMediaInfo next;
+		veilMediaQuery(&next);
+
+		pthread_mutex_lock(&gMediaMutex);
+		gMediaSnapshot = next;
+		gMediaSnapshotDirty = true;
+		pthread_mutex_unlock(&gMediaMutex);
+	}
+	return NULL;
+}
+
+void veilMediaRequestRefresh(void)
+{
+	pthread_mutex_lock(&gMediaMutex);
+	if (!gMediaThreadStarted)
+	{
+		gMediaThreadRunning = true;
+		if (pthread_create(&gMediaThread, NULL, mediaWorkerThread, NULL) == 0)
+		{
+			gMediaThreadStarted = true;
+		}
+		else
+		{
+			gMediaThreadRunning = false;
+		}
+	}
+	if (gMediaThreadStarted)
+	{
+		gMediaRefreshRequested = true;
+		pthread_cond_signal(&gMediaCond);
+	}
+	pthread_mutex_unlock(&gMediaMutex);
+}
+
+void veilMediaGetCached(VeilMediaInfo *out)
+{
+	if (out == NULL)
+	{
+		return;
+	}
+	pthread_mutex_lock(&gMediaMutex);
+	*out = gMediaSnapshot;
+	pthread_mutex_unlock(&gMediaMutex);
+}
+
+bool veilMediaConsumeSnapshot(VeilMediaInfo *out)
+{
+	pthread_mutex_lock(&gMediaMutex);
+	if (!gMediaSnapshotDirty)
+	{
+		pthread_mutex_unlock(&gMediaMutex);
+		return false;
+	}
+	if (out != NULL)
+	{
+		*out = gMediaSnapshot;
+	}
+	gMediaSnapshotDirty = false;
+	pthread_mutex_unlock(&gMediaMutex);
+	return true;
+}
+
+void veilMediaShutdown(void)
+{
+	pthread_mutex_lock(&gMediaMutex);
+	if (!gMediaThreadStarted)
+	{
+		pthread_mutex_unlock(&gMediaMutex);
+		return;
+	}
+	gMediaThreadRunning = false;
+	pthread_cond_signal(&gMediaCond);
+	pthread_mutex_unlock(&gMediaMutex);
+
+	pthread_join(gMediaThread, NULL);
+
+	pthread_mutex_lock(&gMediaMutex);
+	gMediaThreadStarted = false;
+	pthread_mutex_unlock(&gMediaMutex);
 }

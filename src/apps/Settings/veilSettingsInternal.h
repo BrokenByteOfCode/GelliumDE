@@ -25,11 +25,12 @@ typedef enum
 	TAB_SHORTCUTS = 4,
 	TAB_WINDOWS = 5,
 	TAB_POWER = 6,
-	TAB_LANGUAGE = 7,
-	TAB_ABOUT = 8
+	TAB_SOUND = 7,
+	TAB_LANGUAGE = 8,
+	TAB_ABOUT = 9
 } SettingsTab;
 
-#define SETTINGS_TAB_COUNT 9
+#define SETTINGS_TAB_COUNT 10
 
 typedef enum
 {

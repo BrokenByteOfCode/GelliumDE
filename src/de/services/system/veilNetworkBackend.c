@@ -5,7 +5,11 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <pthread.h>
 #include <stdio.h>
+
+static pthread_mutex_t gNetCacheMutex = PTHREAD_MUTEX_INITIALIZER;
+static char gCachedIwctlIface[64] = "";
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -518,6 +522,9 @@ static bool queryIwctl(VeilNetworkStatus *out)
 	{
 		return true;
 	}
+	pthread_mutex_lock(&gNetCacheMutex);
+	snprintf(gCachedIwctlIface, sizeof(gCachedIwctlIface), "%s", iface);
+	pthread_mutex_unlock(&gNetCacheMutex);
 
 	char devBuf[1024];
 	char *const devArgv[] = { "iwctl", "device", iface, "show", NULL };
@@ -788,30 +795,33 @@ void veilNetworkToggleWifi(const char *preferredBackend, VeilNetworkBackendKind 
 		kind = detected;
 	}
 
-	if ((kind == VEIL_NET_BACKEND_NMCLI || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("nmcli", NULL, 0))
+	if (kind != VEIL_NET_BACKEND_SYSFS)
 	{
-		char *const argv[] = { "nmcli", "radio", "wifi", currentlyEnabled ? "off" : "on", NULL };
-		veilExecSpawnArgv(argv);
-		return;
-	}
-	if ((kind == VEIL_NET_BACKEND_IWCTL || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("iwctl", NULL, 0))
-	{
-		char listBuf[512];
-		char *const listArgv[] = { "iwctl", "station", "list", NULL };
-		char iface[64];
-		if (veilExecRunArgvCapture(listArgv, listBuf, (int)sizeof(listBuf)) &&
-			veilNetworkParseIwctlStationList(listBuf, iface, (int)sizeof(iface)))
+		if ((kind == VEIL_NET_BACKEND_NMCLI || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("nmcli", NULL, 0))
 		{
-			char *const argv[] = { "iwctl", "device", iface, "set-property", "Powered", currentlyEnabled ? "off" : "on", NULL };
+			char *const argv[] = { "nmcli", "radio", "wifi", currentlyEnabled ? "off" : "on", NULL };
 			veilExecSpawnArgv(argv);
 			return;
 		}
-	}
-	if ((kind == VEIL_NET_BACKEND_CONNMAN || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("connmanctl", NULL, 0))
-	{
-		char *const argv[] = { "connmanctl", currentlyEnabled ? "disable" : "enable", "wifi", NULL };
-		veilExecSpawnArgv(argv);
-		return;
+		if ((kind == VEIL_NET_BACKEND_IWCTL || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("iwctl", NULL, 0))
+		{
+			char iface[64];
+			pthread_mutex_lock(&gNetCacheMutex);
+			snprintf(iface, sizeof(iface), "%s", gCachedIwctlIface);
+			pthread_mutex_unlock(&gNetCacheMutex);
+			if (iface[0] != '\0')
+			{
+				char *const argv[] = { "iwctl", "device", iface, "set-property", "Powered", currentlyEnabled ? "off" : "on", NULL };
+				veilExecSpawnArgv(argv);
+				return;
+			}
+		}
+		if ((kind == VEIL_NET_BACKEND_CONNMAN || kind == VEIL_NET_BACKEND_AUTO) && veilExecFindInPath("connmanctl", NULL, 0))
+		{
+			char *const argv[] = { "connmanctl", currentlyEnabled ? "disable" : "enable", "wifi", NULL };
+			veilExecSpawnArgv(argv);
+			return;
+		}
 	}
 	if (veilExecFindInPath("rfkill", NULL, 0))
 	{

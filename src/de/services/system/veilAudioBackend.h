@@ -20,6 +20,7 @@ bool veilAudioParseAmixer(const char *text, int *percentOut, bool *mutedOut);
 bool veilAudioParseSndioctl(const char *levelText, const char *muteText, int *percentOut, bool *mutedOut);
 bool veilAudioParseBsdMixer(const char *text, int *percentOut, bool *mutedOut);
 
+bool veilAudioHasServerSocket(void);
 bool veilAudioQuery(const char *preferredBackend, int *percentOut, bool *mutedOut, VeilAudioBackendKind *activeOut);
 void veilAudioSetVolume(const char *preferredBackend, VeilAudioBackendKind detected, int percent);
 void veilAudioToggleMute(const char *preferredBackend, VeilAudioBackendKind detected);
