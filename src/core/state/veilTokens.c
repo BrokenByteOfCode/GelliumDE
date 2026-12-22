@@ -1,5 +1,8 @@
 #include "state/veilTokens.h"
 
+#include <math.h>
+#include <stddef.h>
+
 static VeilColor rgba(int r, int g, int b, double a)
 {
 	VeilColor color;
@@ -191,4 +194,107 @@ void veilTokensLerp(const VeilTokens *from, const VeilTokens *to, double t, Veil
 	out->radiusLarge = from->radiusLarge + (to->radiusLarge - from->radiusLarge) * s;
 	out->fontFamily = to->fontFamily;
 	out->monoFamily = to->monoFamily;
+}
+
+static bool colorNear(VeilColor a, VeilColor b)
+{
+	return fabs(a.r - b.r) <= 0.001 &&
+		fabs(a.g - b.g) <= 0.001 &&
+		fabs(a.b - b.b) <= 0.001 &&
+		fabs(a.a - b.a) <= 0.001;
+}
+
+bool veilTokensEqual(const VeilTokens *a, const VeilTokens *b)
+{
+	if (a == NULL || b == NULL)
+	{
+		return false;
+	}
+	return colorNear(a->barSurface, b->barSurface) &&
+		colorNear(a->panelSurface, b->panelSurface) &&
+		colorNear(a->cardSurface, b->cardSurface) &&
+		colorNear(a->accent, b->accent) &&
+		colorNear(a->textPrimary, b->textPrimary) &&
+		colorNear(a->titleActiveSurface, b->titleActiveSurface) &&
+		fabs(a->radiusSmall - b->radiusSmall) <= 0.01 &&
+		fabs(a->radiusMedium - b->radiusMedium) <= 0.01 &&
+		fabs(a->radiusLarge - b->radiusLarge) <= 0.01;
+}
+
+bool veilTokensBeginTransition(
+	const VeilConfig *config,
+	const VeilTokens *current,
+	VeilTokens *fromOut,
+	VeilTokens *targetOut,
+	VeilTokens *activeOut,
+	double *progressOut,
+	bool immediate
+)
+{
+	if (config == NULL || current == NULL || fromOut == NULL || targetOut == NULL || activeOut == NULL || progressOut == NULL)
+	{
+		return false;
+	}
+	VeilTokens nextTarget;
+	veilTokensResolve(config, &nextTarget);
+	if (*progressOut >= 1.0 && veilTokensEqual(&nextTarget, targetOut) && veilTokensEqual(&nextTarget, activeOut))
+	{
+		return false;
+	}
+	if (*progressOut < 1.0 && veilTokensEqual(&nextTarget, targetOut))
+	{
+		if (immediate || config->reducedMotion)
+		{
+			*fromOut = nextTarget;
+			*activeOut = nextTarget;
+			*progressOut = 1.0;
+			return true;
+		}
+		return false;
+	}
+	*fromOut = *current;
+	*targetOut = nextTarget;
+	if (immediate || config->reducedMotion)
+	{
+		*fromOut = nextTarget;
+		*activeOut = nextTarget;
+		*progressOut = 1.0;
+	}
+	else
+	{
+		*progressOut = 0.0;
+	}
+	return true;
+}
+
+bool veilTokensStepTransition(
+	const VeilTokens *from,
+	const VeilTokens *target,
+	VeilTokens *activeOut,
+	double *progress,
+	double dt,
+	bool reducedMotion
+)
+{
+	if (from == NULL || target == NULL || activeOut == NULL || progress == NULL || *progress >= 1.0)
+	{
+		return false;
+	}
+	if (reducedMotion)
+	{
+		*progress = 1.0;
+		*activeOut = *target;
+		return true;
+	}
+	*progress += dt / 0.28;
+	if (*progress >= 1.0)
+	{
+		*progress = 1.0;
+		*activeOut = *target;
+		return true;
+	}
+	double inv = 1.0 - *progress;
+	double eased = 1.0 - inv * inv * inv;
+	veilTokensLerp(from, target, eased, activeOut);
+	return true;
 }

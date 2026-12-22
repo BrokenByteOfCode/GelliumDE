@@ -461,7 +461,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		veilTokensResolve(&state->config, &state->tokens);
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, true);
 		veilAppsLoadAll(state);
 		veilAppsSeedDefaultPins(state);
 		veilX11RefreshMonitors(state);
@@ -488,17 +488,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "theme-toggle") == 0)
 	{
 		state->config.themeMode = state->config.themeMode == VEIL_THEME_DARK ? VEIL_THEME_LIGHT : VEIL_THEME_DARK;
-		state->themeFrom = state->tokens;
-		veilTokensResolve(&state->config, &state->themeTarget);
-		if (state->config.reducedMotion)
-		{
-			state->tokens = state->themeTarget;
-			state->themeAnimProgress = 1.0;
-		}
-		else
-		{
-			state->themeAnimProgress = 0.0;
-		}
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, false);
 		veilConfigSave(&state->config);
 		if (state->config.wallpaperPreset != VEIL_WALLPAPER_CUSTOM)
 		{
@@ -658,17 +648,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		state->themeFrom = state->tokens;
-		veilTokensResolve(&state->config, &state->themeTarget);
-		if (state->config.reducedMotion)
-		{
-			state->tokens = state->themeTarget;
-			state->themeAnimProgress = 1.0;
-		}
-		else
-		{
-			state->themeAnimProgress = 0.0;
-		}
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, false);
 		state->needsRedraw = true;
 		snprintf(replyOut, (size_t)replySize, "Config synced");
 	}
@@ -700,17 +680,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		state->themeFrom = state->tokens;
-		veilTokensResolve(&state->config, &state->themeTarget);
-		if (state->config.reducedMotion)
-		{
-			state->tokens = state->themeTarget;
-			state->themeAnimProgress = 1.0;
-		}
-		else
-		{
-			state->themeAnimProgress = 0.0;
-		}
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, false);
 		if (state->config.wallpaperPreset != VEIL_WALLPAPER_CUSTOM)
 		{
 			state->needsWallpaperApply = true;
@@ -756,7 +726,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		veilTokensResolve(&state->config, &state->tokens);
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, true);
 		state->needsRendererRebuild = true;
 		state->needsThemeApply = true;
 		state->needsRedraw = true;
@@ -770,17 +740,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		state->themeFrom = state->tokens;
-		veilTokensResolve(&state->config, &state->themeTarget);
-		if (state->config.reducedMotion)
-		{
-			state->tokens = state->themeTarget;
-			state->themeAnimProgress = 1.0;
-		}
-		else
-		{
-			state->themeAnimProgress = 0.0;
-		}
+		veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, false);
 		state->needsWallpaperApply = true;
 		snprintf(replyOut, (size_t)replySize, "Wallpaper synced");
 	}

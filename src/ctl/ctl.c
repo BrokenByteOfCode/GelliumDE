@@ -195,30 +195,34 @@ static void printWatchdogStatus(void)
 	snprintf(logPath, sizeof(logPath), "%s/incidents.log", wdDir);
 	FILE *lf = fopen(logPath, "r");
 	printf("Incidents:\n");
+	char buf[512];
 	if (lf == NULL)
 	{
 		printf("  none\n");
-		return;
 	}
-	char lines[5][512];
-	int total = 0;
-	char buf[512];
-	while (fgets(buf, (int)sizeof(buf), lf) != NULL)
+	else
 	{
-		snprintf(lines[total % 5], sizeof(lines[0]), "%s", buf);
-		total++;
-	}
-	fclose(lf);
-	if (total == 0)
-	{
-		printf("  none\n");
-		return;
-	}
-	int start = total > 5 ? total - 5 : 0;
-	for (int i = start; i < total; i++)
-	{
-		fputs("  ", stdout);
-		fputs(lines[i % 5], stdout);
+		char lines[5][512];
+		int total = 0;
+		while (fgets(buf, (int)sizeof(buf), lf) != NULL)
+		{
+			snprintf(lines[total % 5], sizeof(lines[0]), "%s", buf);
+			total++;
+		}
+		fclose(lf);
+		if (total == 0)
+		{
+			printf("  none\n");
+		}
+		else
+		{
+			int start = total > 5 ? total - 5 : 0;
+			for (int i = start; i < total; i++)
+			{
+				fputs("  ", stdout);
+				fputs(lines[i % 5], stdout);
+			}
+		}
 	}
 
 	char wmLogPath[640];

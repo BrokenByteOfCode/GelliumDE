@@ -14,11 +14,11 @@ VeilCursorKind veilSettingsTabsCursorAt(const VeilState *state, int tab, double 
 
 	if (tab == TAB_APPEARANCE)
 	{
-		return veilSettingsAppearanceCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
+		return veilSettingsAppearanceCursorAt(state, cx, cw, ch, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 	else if (tab == TAB_DOCK)
 	{
-		return veilSettingsDockCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
+		return veilSettingsDockCursorAt(state, cx, cw, ch, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 	else if (tab == TAB_WALLPAPER)
 	{
@@ -88,7 +88,7 @@ VeilCursorKind veilSettingsTabsCursorAt(const VeilState *state, int tab, double 
 	}
 	else if (tab == TAB_WINDOWS)
 	{
-		return veilSettingsWindowsCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
+		return veilSettingsWindowsCursorAt(state, cx, cw, ch, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 
 	return VEIL_CURSOR_DEFAULT;

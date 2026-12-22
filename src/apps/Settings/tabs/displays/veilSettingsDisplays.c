@@ -85,6 +85,24 @@ int veilSettingsDisplaysHitButton(double cx, double innerW, bool enabled, double
 	return -1;
 }
 
+int veilSettingsDisplaysHitBarToggle(double cx, double innerW, double ly, double mx)
+{
+	if (mx < cx || mx > cx + innerW)
+	{
+		return -1;
+	}
+	double ry = DISP_BAR_Y + 148.0;
+	for (int i = 0; i < 4; i++)
+	{
+		double top = ry + (double)i * 46.0;
+		if (ly >= top && ly < top + 44.0)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
 void veilSettingsDisplaysInit(void)
 {
 	memset(&gDisp.plan, 0, sizeof(gDisp.plan));
@@ -93,6 +111,7 @@ void veilSettingsDisplaysInit(void)
 	veilScrollInit(&gDisp.scroll, 0.22);
 	gDisp.dispDrag = DISP_DRAG_NONE;
 	gDisp.hoveredBtn = -1;
+	gDisp.hoveredBarToggle = -1;
 	gDisp.dragMoved = false;
 	veilSpringInit(&gDisp.enableSpring, 1.0, 520.0, 29.0);
 	veilSpringInit(&gDisp.rotSpring, 0.0, 460.0, 28.0);
@@ -105,6 +124,7 @@ void veilSettingsDisplaysReset(void)
 	gDisp.menu.hoveredTrigger = DISP_MENU_NONE;
 	gDisp.dispDrag = DISP_DRAG_NONE;
 	gDisp.hoveredBtn = -1;
+	gDisp.hoveredBarToggle = -1;
 	gDisp.cam.panning = false;
 	gDisp.cam.draggingMonitor = false;
 }
@@ -298,10 +318,10 @@ static void renderTopBarCard(VeilCanvas *c, const VeilState *state, double cx, d
 
 	double ry = cy + 146.0;
 	veilUiDrawDivider(c, t, ix, ry, iw);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 2.0, cw, 44.0, "24-Hour Clock", NULL, state->config.clock24Hour ? 1.0 : 0.0, 0.0, false, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 48.0, cw, 44.0, "Show Seconds", NULL, state->config.clockShowSeconds ? 1.0 : 0.0, 0.0, false, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 94.0, cw, 44.0, "Show Date", NULL, state->config.barShowDate ? 1.0 : 0.0, 0.0, false, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 140.0, cw, 44.0, "Show Active App Title", NULL, state->config.barShowActiveApp ? 1.0 : 0.0, 0.0, false, false);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 2.0, cw, 44.0, "24-Hour Clock", NULL, state->config.clock24Hour ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 0, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 48.0, cw, 44.0, "Show Seconds", NULL, state->config.clockShowSeconds ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 1, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 94.0, cw, 44.0, "Show Date", NULL, state->config.barShowDate ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 2, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 140.0, cw, 44.0, "Show Active App Title", NULL, state->config.barShowActiveApp ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 3, false);
 }
 
 void veilSettingsDisplaysRender(VeilCanvas *c, VeilState *state, double cx, double cw, double winH)

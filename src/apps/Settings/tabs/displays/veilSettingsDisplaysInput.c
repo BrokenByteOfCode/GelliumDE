@@ -120,32 +120,30 @@ bool veilSettingsDisplaysMouseDown(VeilState *state, double cx, double cw, doubl
 			veilSettingsDisplaysApplyBarHeightDrag(state, cx, cw, winH, mx);
 			return true;
 		}
-		double togBase = DISP_BAR_Y + 148.0;
-		if (ly >= togBase && ly < togBase + 46.0)
+		int barToggle = veilSettingsDisplaysHitBarToggle(cx, innerW, ly, mx);
+		if (barToggle >= 0)
 		{
-			state->config.clock24Hour = !state->config.clock24Hour;
-			veilConfigSave(&state->config);
-			state->needsRedraw = true;
-			return true;
-		}
-		if (ly >= togBase + 46.0 && ly < togBase + 92.0)
-		{
-			state->config.clockShowSeconds = !state->config.clockShowSeconds;
-			veilConfigSave(&state->config);
-			state->needsRedraw = true;
-			return true;
-		}
-		if (ly >= togBase + 92.0 && ly < togBase + 138.0)
-		{
-			state->config.barShowDate = !state->config.barShowDate;
-			veilConfigSave(&state->config);
-			state->needsRedraw = true;
-			return true;
-		}
-		if (ly >= togBase + 138.0 && ly < togBase + 184.0)
-		{
-			state->config.barShowActiveApp = !state->config.barShowActiveApp;
-			veilConfigSave(&state->config);
+			if (barToggle == 0)
+			{
+				state->config.clock24Hour = !state->config.clock24Hour;
+			}
+			else if (barToggle == 1)
+			{
+				state->config.clockShowSeconds = !state->config.clockShowSeconds;
+			}
+			else if (barToggle == 2)
+			{
+				state->config.barShowDate = !state->config.barShowDate;
+			}
+			else if (barToggle == 3)
+			{
+				state->config.barShowActiveApp = !state->config.barShowActiveApp;
+			}
+			if (!veilConfigSave(&state->config))
+			{
+				fprintf(stderr, "gellium-settings: failed to save top bar toggle\n");
+			}
+			state->needsTopBarRebuild = true;
 			state->needsRedraw = true;
 			return true;
 		}
@@ -168,20 +166,26 @@ bool veilSettingsDisplaysMouseMove(VeilState *state, double cx, double cw, doubl
 		bool camChanged = veilDisplayCameraMouseMove(&d->cam, &d->plan, cx, DISP_BODY_TOP - d->scroll.position + DISP_CANVAS_Y, innerW, DISP_CANVAS_H, mx, my);
 		VeilDispMenuKind nextTrig = DISP_MENU_NONE;
 		int nextBtn = -1;
-		if (my >= DISP_BODY_TOP && my <= winH - 10.0 && d->plan.outputCount > 0 && d->plan.selectedIndex >= 0 && d->plan.selectedIndex < d->plan.outputCount)
+		int nextBarToggle = -1;
+		if (my >= DISP_BODY_TOP && my <= winH - 10.0)
 		{
 			double ly = (my - DISP_BODY_TOP) + d->scroll.position;
-			const VeilDisplayOutput *out = &d->plan.outputs[d->plan.selectedIndex];
-			if (out->enabled)
+			if (d->plan.outputCount > 0 && d->plan.selectedIndex >= 0 && d->plan.selectedIndex < d->plan.outputCount)
 			{
-				nextTrig = veilSettingsDisplaysHitTrigger(cx, innerW, ly, mx);
+				const VeilDisplayOutput *out = &d->plan.outputs[d->plan.selectedIndex];
+				if (out->enabled)
+				{
+					nextTrig = veilSettingsDisplaysHitTrigger(cx, innerW, ly, mx);
+				}
+				nextBtn = veilSettingsDisplaysHitButton(cx, innerW, out->enabled, ly, mx);
 			}
-			nextBtn = veilSettingsDisplaysHitButton(cx, innerW, out->enabled, ly, mx);
+			nextBarToggle = veilSettingsDisplaysHitBarToggle(cx, innerW, ly, mx);
 		}
 
-		bool uiChanged = (nextTrig != d->menu.hoveredTrigger) || (nextBtn != d->hoveredBtn);
+		bool uiChanged = (nextTrig != d->menu.hoveredTrigger) || (nextBtn != d->hoveredBtn) || (nextBarToggle != d->hoveredBarToggle);
 		d->menu.hoveredTrigger = nextTrig;
 		d->hoveredBtn = nextBtn;
+		d->hoveredBarToggle = nextBarToggle;
 		return camChanged || uiChanged;
 	}
 
@@ -398,7 +402,8 @@ VeilCursorKind veilSettingsDisplaysCursorAt(const VeilState *state, double cx, d
 		double ix = cx + 16.0;
 		double iw = innerW - 32.0;
 		if ((ly >= DISP_BAR_Y + 55.0 && ly <= DISP_BAR_Y + 89.0 && mx >= ix && mx <= ix + iw) ||
-			(ly >= DISP_BAR_Y + 114.0 && ly <= DISP_BAR_Y + 142.0 && mx >= ix && mx <= ix + iw))
+			(ly >= DISP_BAR_Y + 114.0 && ly <= DISP_BAR_Y + 142.0 && mx >= ix && mx <= ix + iw) ||
+			veilSettingsDisplaysHitBarToggle(cx, innerW, ly, mx) >= 0)
 		{
 			return VEIL_CURSOR_HAND;
 		}

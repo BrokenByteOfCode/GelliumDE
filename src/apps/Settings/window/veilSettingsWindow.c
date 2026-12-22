@@ -29,28 +29,8 @@ bool veilSettingsUpdate(VeilState *state, double dt)
 	}
 
 	bool active = veilSettingsUpdateSprings(state, dt);
-	if (r->themeAnimProgress < 1.0)
+	if (veilTokensStepTransition(&r->themeFrom, &r->themeTarget, &state->tokens, &r->themeAnimProgress, dt, state->config.reducedMotion))
 	{
-		if (state->config.reducedMotion)
-		{
-			r->themeAnimProgress = 1.0;
-			state->tokens = r->themeTarget;
-		}
-		else
-		{
-			r->themeAnimProgress += dt / 0.28;
-			if (r->themeAnimProgress >= 1.0)
-			{
-				r->themeAnimProgress = 1.0;
-				state->tokens = r->themeTarget;
-			}
-			else
-			{
-				double inv = 1.0 - r->themeAnimProgress;
-				double eased = 1.0 - inv * inv * inv;
-				veilTokensLerp(&r->themeFrom, &r->themeTarget, eased, &state->tokens);
-			}
-		}
 		active = true;
 	}
 	active |= veilSettingsSearchUpdate(state, dt);
@@ -442,21 +422,21 @@ static void handleMotionNotify(VeilState *state, const XEvent *ev)
 		double cx = 0.0;
 		double cw = 0.0;
 		veilSettingsComputeContentArea(&cx, &cw);
-		needRedraw |= veilSettingsAppearanceMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+		needRedraw |= veilSettingsAppearanceMouseMove(cx, cw, ch, mx, localY, r->pageScroll.position);
 	}
 	else if (r->tab == TAB_DOCK)
 	{
 		double cx = 0.0;
 		double cw = 0.0;
 		veilSettingsComputeContentArea(&cx, &cw);
-		needRedraw |= veilSettingsDockMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+		needRedraw |= veilSettingsDockMouseMove(cx, cw, ch, mx, localY, r->pageScroll.position);
 	}
 	else if (r->tab == TAB_WINDOWS)
 	{
 		double cx = 0.0;
 		double cw = 0.0;
 		veilSettingsComputeContentArea(&cx, &cw);
-		needRedraw |= veilSettingsWindowsMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+		needRedraw |= veilSettingsWindowsMouseMove(cx, cw, ch, mx, localY, r->pageScroll.position);
 	}
 	else if (r->tab == TAB_ABOUT)
 	{

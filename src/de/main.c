@@ -603,28 +603,8 @@ int main(int argc, char **argv)
 		veilBarCheckActiveMonitor(&state);
 
 		bool themeAnim = false;
-		if (state.themeAnimProgress < 1.0)
+		if (veilTokensStepTransition(&state.themeFrom, &state.themeTarget, &state.tokens, &state.themeAnimProgress, dt, state.config.reducedMotion))
 		{
-			if (state.config.reducedMotion)
-			{
-				state.themeAnimProgress = 1.0;
-				state.tokens = state.themeTarget;
-			}
-			else
-			{
-				state.themeAnimProgress += dt / 0.28;
-				if (state.themeAnimProgress >= 1.0)
-				{
-					state.themeAnimProgress = 1.0;
-					state.tokens = state.themeTarget;
-				}
-				else
-				{
-					double inv = 1.0 - state.themeAnimProgress;
-					double eased = 1.0 - inv * inv * inv;
-					veilTokensLerp(&state.themeFrom, &state.themeTarget, eased, &state.tokens);
-				}
-			}
 			state.needsRedraw = true;
 			themeAnim = (state.themeAnimProgress < 1.0);
 		}

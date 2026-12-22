@@ -20,7 +20,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <math.h>
 #include <unistd.h>
 
 static double wmNowSec(void)
@@ -313,44 +312,21 @@ static void handleReloadConfig(WmState *state)
 	{
 		state->config.renderMode = VEIL_RENDER_SOFTWARE;
 	}
-	VeilTokens nextTarget;
-	veilTokensResolve(&state->config, &nextTarget);
-	bool tokensChanged = (
-		fabs(nextTarget.accent.r - state->themeTarget.accent.r) > 0.001 ||
-		fabs(nextTarget.accent.g - state->themeTarget.accent.g) > 0.001 ||
-		fabs(nextTarget.accent.b - state->themeTarget.accent.b) > 0.001 ||
-		fabs(nextTarget.panelSurface.r - state->themeTarget.panelSurface.r) > 0.001 ||
-		fabs(nextTarget.panelSurface.g - state->themeTarget.panelSurface.g) > 0.001 ||
-		fabs(nextTarget.panelSurface.b - state->themeTarget.panelSurface.b) > 0.001 ||
-		fabs(nextTarget.radiusMedium - state->themeTarget.radiusMedium) > 0.01
+	veilTokensBeginTransition(
+		&state->config,
+		&state->tokens,
+		&state->themeFrom,
+		&state->themeTarget,
+		&state->tokens,
+		&state->themeAnimProgress,
+		false
 	);
-	if (tokensChanged)
+	if (state->renderer == NULL)
 	{
-		state->themeFrom = state->tokens;
-		state->themeTarget = nextTarget;
-		if (state->config.reducedMotion)
-		{
-			state->tokens = state->themeTarget;
-			state->themeAnimProgress = 1.0;
-		}
-		else
-		{
-			state->themeAnimProgress = 0.0;
-		}
-	}
-	bool renderChanged = (state->config.renderMode != prevRender || state->renderer == NULL);
-	bool primaryChanged = (strcmp(prevPrimary, state->config.primaryMonitor) != 0);
-	if (renderChanged)
-	{
-		for (int i = 0; i < state->clientCount; i++)
-		{
-			wmFrameDestroySurfaces(&state->clients[i]);
-		}
-		wmInputShutdown(state);
-		veilRendererDestroy(state->renderer);
 		state->renderer = veilRendererCreate(state->display, state->screen, VEIL_RENDER_SOFTWARE);
-		wmInputInit(state);
 	}
+	bool renderChanged = (state->config.renderMode != prevRender);
+	bool primaryChanged = (strcmp(prevPrimary, state->config.primaryMonitor) != 0);
 	if (renderChanged || primaryChanged)
 	{
 		refreshMonitors(state);
@@ -502,38 +478,16 @@ static bool tickRibbonAnimations(WmState *state, double dt)
 {
 	static double gLastThemeRerenderSec = 0.0;
 	bool anyActive = false;
-	if (state->themeAnimProgress < 1.0)
+	if (veilTokensStepTransition(&state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, dt, state->config.reducedMotion))
 	{
-		bool finished = false;
-		if (state->config.reducedMotion)
-		{
-			state->themeAnimProgress = 1.0;
-			state->tokens = state->themeTarget;
-			finished = true;
-		}
-		else
-		{
-			state->themeAnimProgress += dt / 0.28;
-			if (state->themeAnimProgress >= 1.0)
-			{
-				state->themeAnimProgress = 1.0;
-				state->tokens = state->themeTarget;
-				finished = true;
-			}
-			else
-			{
-				double inv = 1.0 - state->themeAnimProgress;
-				double eased = 1.0 - inv * inv * inv;
-				veilTokensLerp(&state->themeFrom, &state->themeTarget, eased, &state->tokens);
-			}
-		}
+		bool finished = (state->themeAnimProgress >= 1.0);
 		double nowSec = wmNowSec();
 		if (finished || nowSec - gLastThemeRerenderSec >= 0.05)
 		{
 			gLastThemeRerenderSec = nowSec;
 			wmClientRerenderAll(state);
 		}
-		anyActive = (state->themeAnimProgress < 1.0);
+		anyActive = !finished;
 	}
 	for (int i = 0; i < state->clientCount; i++)
 	{

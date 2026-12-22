@@ -232,21 +232,36 @@ bool veilSettingsUpdateSprings(const VeilState *state, double dt)
 	return active;
 }
 
-static double gLastLiveSyncSec = 0.0;
-
-static void maybeLiveSync(VeilState *state, const char *ctx, const char *ipcCmd, double minIntervalSec)
+static double activeTabInnerWidth(SettingsTab tab, double cw)
 {
-	double now = veilAnimNowSec();
-	if (now - gLastLiveSyncSec < minIntervalSec)
+	double ch = veilSettingsContentHeight();
+	double maxScroll = 0.0;
+	if (tab == TAB_APPEARANCE)
 	{
+		maxScroll = veilSettingsAppearanceMaxScroll(ch);
+	}
+	else if (tab == TAB_DOCK)
+	{
+		maxScroll = veilSettingsDockMaxScroll(ch);
+	}
+	else if (tab == TAB_WINDOWS)
+	{
+		maxScroll = veilSettingsWindowsMaxScroll(ch);
+	}
+	return maxScroll > 0.0 ? (cw - 10.0) : cw;
+}
+
+static void segControlBounds(SettingsTab tab, SettingsDrag kind, double cx, double cw, double *xOut, double *wOut)
+{
+	if (kind == DRAG_SEG_WALLPAPER_FIT)
+	{
+		*xOut = cx;
+		*wOut = cw;
 		return;
 	}
-	gLastLiveSyncSec = now;
-	veilSettingsSaveConfig(state, ctx);
-	if (ipcCmd != NULL && ipcCmd[0] != '\0')
-	{
-		veilSettingsSendIpc(ipcCmd);
-	}
+	double innerW = activeTabInnerWidth(tab, cw);
+	*xOut = cx + 16.0;
+	*wOut = innerW - 32.0;
 }
 
 void veilSettingsApplyDrag(VeilState *state, double mx)
@@ -255,16 +270,15 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 	double cx = 0.0;
 	double cw = 0.0;
 	veilSettingsComputeContentArea(&cx, &cw);
+	double innerW = activeTabInnerWidth(r->tab, cw);
 	double sliderX = cx + 16.0;
-	double sliderW = cw - 32.0;
+	double sliderW = innerW - 32.0;
 	double f = veilUiSliderFractionFromX(sliderX, sliderW, mx);
 
 	if (r->drag == DRAG_OPACITY)
 	{
 		state->config.glassOpacity = 0.45 + f * (0.98 - 0.45);
 		veilSettingsAnimateTokensTo(state, true);
-		maybeLiveSync(state, "opacity live", "sync-config", 0.040);
-		state->needsRedraw = true;
 		veilSettingsRender(state);
 		return;
 	}
@@ -275,8 +289,6 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 		{
 			state->config.windowCornerRadius = nextRad;
 			veilSettingsAnimateTokensTo(state, true);
-			maybeLiveSync(state, "corner radius live", "sync-theme", 0.033);
-			state->needsRedraw = true;
 			veilSettingsRender(state);
 		}
 		return;
@@ -287,8 +299,6 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 		if (nextGap != state->config.snapGap)
 		{
 			state->config.snapGap = nextGap;
-			maybeLiveSync(state, "snap gap live", "sync-theme", 0.040);
-			state->needsRedraw = true;
 			veilSettingsRender(state);
 		}
 		return;
@@ -299,7 +309,6 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 		if (nextTimeout != state->config.notifyTimeoutSec)
 		{
 			state->config.notifyTimeoutSec = nextTimeout;
-			maybeLiveSync(state, "notify timeout live", "sync-config", 0.050);
 			veilSettingsRender(state);
 		}
 		return;
@@ -307,7 +316,6 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 	if (r->drag == DRAG_MAG_SCALE)
 	{
 		state->config.dockMagnifyScale = 1.0 + f * 0.75;
-		maybeLiveSync(state, "dock mag live", "sync-dock", 0.033);
 		veilSettingsRender(state);
 		return;
 	}
@@ -317,19 +325,13 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 		if (nextSz != state->config.dockIconSize)
 		{
 			state->config.dockIconSize = nextSz;
-			maybeLiveSync(state, "dock icon size live", "sync-dock", 0.033);
 			veilSettingsRender(state);
 		}
 		return;
 	}
 	if (r->drag == DRAG_BAR_HEIGHT)
 	{
-		int prevH = state->config.barHeight;
-		veilSettingsDisplaysApplyBarHeightDrag(state, cx, cw, (double)r->winH, mx);
-		if (state->config.barHeight != prevH)
-		{
-			maybeLiveSync(state, "bar height live", "sync-topbar", 0.030);
-		}
+		veilSettingsDisplaysApplyBarHeightDrag(state, cx, cw, veilSettingsContentHeight(), mx);
 		veilSettingsRender(state);
 		return;
 	}
@@ -367,10 +369,13 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 	int segCount = segCountForDrag(r->drag);
 	if (segCount > 1 && r->dragMoved)
 	{
-		double segW = (cw - 6.0) / (double)segCount;
+		double segX = 0.0;
+		double segTotalW = 0.0;
+		segControlBounds(r->tab, r->drag, cx, cw, &segX, &segTotalW);
+		double segW = (segTotalW - 6.0) / (double)segCount;
 		if (segW > 1.0)
 		{
-			double raw = (mx - cx - 3.0 - segW * 0.5) / segW;
+			double raw = (mx - segX - 3.0 - segW * 0.5) / segW;
 			sp->value = veilUiRubberBand(raw, 0.0, (double)(segCount - 1));
 			sp->velocity = veilClamp(vel * 0.6, -12.0, 12.0);
 			veilSettingsRender(state);
@@ -400,6 +405,10 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 		else if (kind == DRAG_CORNER_RADIUS || kind == DRAG_SNAP_GAP)
 		{
 			state->needsThemeApply = true;
+		}
+		else if (kind == DRAG_OPACITY || kind == DRAG_NOTIFY_TIMEOUT)
+		{
+			state->needsRedraw = true;
 		}
 		return;
 	}
@@ -508,9 +517,12 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 		int segCount = segCountForDrag(kind);
 		if (segCount > 1)
 		{
+			double segX = 0.0;
+			double segTotalW = 0.0;
+			segControlBounds(r->tab, kind, cx, cw, &segX, &segTotalW);
 			int idx = moved
 				? (int)veilClamp(floor(sp->value + 0.5), 0.0, (double)(segCount - 1))
-				: veilUiSegmentedIndexFromX(cx, cw, segCount, mx);
+				: veilUiSegmentedIndexFromX(segX, segTotalW, segCount, mx);
 
 			if (kind == DRAG_SEG_THEME)
 			{

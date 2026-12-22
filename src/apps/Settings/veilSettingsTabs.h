@@ -57,21 +57,21 @@ VeilInput *veilSettingsTabsActiveCustomInput(VeilCustomShortcutForm *form);
 
 void veilSettingsRenderAppearance(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
 double veilSettingsAppearanceMaxScroll(double ch);
-bool veilSettingsAppearanceClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
-bool veilSettingsAppearanceMouseMove(double cx, double cw, double mx, double my, double scrollY);
-VeilCursorKind veilSettingsAppearanceCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsAppearanceClick(VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
+bool veilSettingsAppearanceMouseMove(double cx, double cw, double ch, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsAppearanceCursorAt(const VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
 
 void veilSettingsRenderDock(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
 double veilSettingsDockMaxScroll(double ch);
-bool veilSettingsDockClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
-bool veilSettingsDockMouseMove(double cx, double cw, double mx, double my, double scrollY);
-VeilCursorKind veilSettingsDockCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsDockClick(VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
+bool veilSettingsDockMouseMove(double cx, double cw, double ch, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsDockCursorAt(const VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
 
 void veilSettingsRenderWindows(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
 double veilSettingsWindowsMaxScroll(double ch);
-bool veilSettingsWindowsClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
-bool veilSettingsWindowsMouseMove(double cx, double cw, double mx, double my, double scrollY);
-VeilCursorKind veilSettingsWindowsCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsWindowsClick(VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
+bool veilSettingsWindowsMouseMove(double cx, double cw, double ch, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsWindowsCursorAt(const VeilState *state, double cx, double cw, double ch, double mx, double my, double scrollY);
 
 void veilSettingsRenderWallpaper(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, int hoveredItem, bool pickerRunning, const char *errorMsg);
 int veilSettingsWallpaperHoverAt(const VeilState *state, double cx, double cw, double mx, double my);

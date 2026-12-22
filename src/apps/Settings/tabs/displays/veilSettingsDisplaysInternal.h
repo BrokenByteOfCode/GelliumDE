@@ -71,6 +71,7 @@ typedef struct
 	VeilSmoothScroll scroll;
 	DispDragKind dispDrag;
 	int hoveredBtn;
+	int hoveredBarToggle;
 	double dragStartMouseX;
 	double dragLastMouseX;
 	double dragBaseVal;
@@ -85,6 +86,7 @@ double veilSettingsDisplaysMaxScroll(double winH);
 double veilSettingsDisplaysInnerWidth(double cw, double winH);
 VeilDispMenuKind veilSettingsDisplaysHitTrigger(double cx, double innerW, double ly, double mx);
 int veilSettingsDisplaysHitButton(double cx, double innerW, bool enabled, double ly, double mx);
+int veilSettingsDisplaysHitBarToggle(double cx, double innerW, double ly, double mx);
 
 void veilDisplayCameraInit(VeilDisplayCamera *cam);
 void veilDisplayCameraFit(VeilDisplayCamera *cam, const VeilDisplayPlan *plan, double cw, double ch, bool immediate);

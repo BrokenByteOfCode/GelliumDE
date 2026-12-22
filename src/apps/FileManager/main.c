@@ -38,17 +38,7 @@ static bool pollThemeConfigChange(VeilState *state, FmApp *app, const char *conf
 	*lastMtime = st.st_mtim;
 	*lastSize = st.st_size;
 	veilConfigLoad(&state->config);
-	state->themeFrom = state->tokens;
-	veilTokensResolve(&state->config, &state->themeTarget);
-	if (state->config.reducedMotion)
-	{
-		state->tokens = state->themeTarget;
-		state->themeAnimProgress = 1.0;
-	}
-	else
-	{
-		state->themeAnimProgress = 0.0;
-	}
+	veilTokensBeginTransition(&state->config, &state->tokens, &state->themeFrom, &state->themeTarget, &state->tokens, &state->themeAnimProgress, false);
 	veilStateLoadLanguage(state);
 	if (state->renderer != NULL)
 	{
@@ -108,6 +98,9 @@ int main(int argc, char **argv)
 	veilConfigInitDefaults(&state.config);
 	veilConfigLoad(&state.config);
 	veilTokensResolve(&state.config, &state.tokens);
+	state.themeFrom = state.tokens;
+	state.themeTarget = state.tokens;
+	state.themeAnimProgress = 1.0;
 	veilStateLoadLanguage(&state);
 
 	FmApp app;
@@ -176,17 +169,7 @@ int main(int argc, char **argv)
 		{
 			state.needsThemeApply = false;
 			veilConfigLoad(&state.config);
-			state.themeFrom = state.tokens;
-			veilTokensResolve(&state.config, &state.themeTarget);
-			if (state.config.reducedMotion)
-			{
-				state.tokens = state.themeTarget;
-				state.themeAnimProgress = 1.0;
-			}
-			else
-			{
-				state.themeAnimProgress = 0.0;
-			}
+			veilTokensBeginTransition(&state.config, &state.tokens, &state.themeFrom, &state.themeTarget, &state.tokens, &state.themeAnimProgress, false);
 			veilStateLoadLanguage(&state);
 			fmRequestRedraw(&app);
 		}
@@ -211,28 +194,8 @@ int main(int argc, char **argv)
 		lastTick = now;
 
 		bool themeAnim = false;
-		if (state.themeAnimProgress < 1.0)
+		if (veilTokensStepTransition(&state.themeFrom, &state.themeTarget, &state.tokens, &state.themeAnimProgress, dt, state.config.reducedMotion))
 		{
-			if (state.config.reducedMotion)
-			{
-				state.themeAnimProgress = 1.0;
-				state.tokens = state.themeTarget;
-			}
-			else
-			{
-				state.themeAnimProgress += dt / 0.28;
-				if (state.themeAnimProgress >= 1.0)
-				{
-					state.themeAnimProgress = 1.0;
-					state.tokens = state.themeTarget;
-				}
-				else
-				{
-					double inv = 1.0 - state.themeAnimProgress;
-					double eased = 1.0 - inv * inv * inv;
-					veilTokensLerp(&state.themeFrom, &state.themeTarget, eased, &state.tokens);
-				}
-			}
 			fmRequestRedraw(&app);
 			themeAnim = (state.themeAnimProgress < 1.0);
 		}

@@ -30,6 +30,7 @@ static void testHeartbeatRoundTrip(void)
 	setenv("XDG_RUNTIME_DIR", tmpDir, 1);
 
 	veilWatchdogBeat("wm", "comp_render");
+	veilWatchdogBeat("wm", "idle");
 
 	char wdDir[512];
 	veilWatchdogGetDir(wdDir, (int)sizeof(wdDir));
@@ -38,7 +39,7 @@ static void testHeartbeatRoundTrip(void)
 	check(veilWatchdogReadHeartbeat(wdDir, "wm", &hb), "read heartbeat");
 	check(hb.pid == getpid(), "heartbeat pid matches");
 	check(hb.monotonicMs > 0, "heartbeat timestamp positive");
-	check(strcmp(hb.phase, "comp_render") == 0, "heartbeat phase matches");
+	check(strcmp(hb.phase, "comp_render") == 0, "rapid phase change stays throttled within 500ms");
 }
 
 static void testEvaluatePolicy(void)
@@ -71,7 +72,9 @@ static void testEvaluatePolicy(void)
 	check(veilWatchdogEvaluate(&policy, 16500, 1000, 1234, true, &wrongPid, 0, &stallMs) == VEIL_WD_SOFTLOCK, "mismatched pid after grace returns SOFTLOCK");
 	check(stallMs == 15500, "mismatched pid uses startedAtMs");
 
-	check(veilWatchdogEvaluate(&policy, 16500, 1000, 1234, true, &hb, 4, &stallMs) == VEIL_WD_CRASH_LOOP, "restart threshold returns CRASH_LOOP");
+	check(veilWatchdogEvaluate(&policy, 12000, 1000, 1234, true, &hb, 4, &stallMs) == VEIL_WD_OK, "healthy process stays OK at restart threshold");
+	check(veilWatchdogEvaluate(&policy, 5000, 1000, 1234, false, NULL, 4, &stallMs) == VEIL_WD_OK, "grace period stays OK at restart threshold");
+	check(veilWatchdogEvaluate(&policy, 16500, 1000, 1234, true, &hb, 4, &stallMs) == VEIL_WD_CRASH_LOOP, "stalled process at restart threshold returns CRASH_LOOP");
 }
 
 static void testFormatIncident(void)

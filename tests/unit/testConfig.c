@@ -357,6 +357,23 @@ static void testTokenLerp(void)
 	veilTokensLerp(&tokA, &tokB, 1.0, &mid);
 	check(fabs(mid.radiusMedium - tokB.radiusMedium) < 0.001, "lerp t=1 radius");
 	check(fabs(mid.accent.b - tokB.accent.b) < 0.001, "lerp t=1 accent.b");
+
+	VeilTokens from = tokA;
+	VeilTokens target = tokA;
+	VeilTokens active = tokA;
+	double progress = 1.0;
+	check(!veilTokensBeginTransition(&cfgA, &active, &from, &target, &active, &progress, false), "unchanged config does not restart transition");
+	check(veilTokensBeginTransition(&cfgB, &active, &from, &target, &active, &progress, false), "changed config starts transition");
+	check(progress == 0.0, "transition starts at 0.0");
+	check(veilTokensStepTransition(&from, &target, &active, &progress, 0.14, false), "midpoint step updates active tokens");
+	check(progress > 0.49 && progress < 0.51 && !veilTokensEqual(&active, &tokA) && !veilTokensEqual(&active, &tokB), "midpoint tokens interpolated");
+	check(veilTokensStepTransition(&from, &target, &active, &progress, 0.20, false), "final step completes transition");
+	check(progress == 1.0 && veilTokensEqual(&active, &tokB), "final tokens match target");
+	check(!veilTokensStepTransition(&from, &target, &active, &progress, 0.10, false), "completed transition is no-op");
+
+	cfgA.reducedMotion = true;
+	check(veilTokensBeginTransition(&cfgA, &active, &from, &target, &active, &progress, false), "reducedMotion transition snaps immediately");
+	check(progress == 1.0 && veilTokensEqual(&active, &tokA), "reducedMotion active matches target immediately");
 }
 
 int main(void)

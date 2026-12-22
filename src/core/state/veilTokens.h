@@ -42,6 +42,24 @@ typedef struct
 
 void veilTokensResolve(const VeilConfig *config, VeilTokens *tokens);
 void veilTokensLerp(const VeilTokens *from, const VeilTokens *to, double t, VeilTokens *out);
+bool veilTokensEqual(const VeilTokens *a, const VeilTokens *b);
+bool veilTokensBeginTransition(
+	const VeilConfig *config,
+	const VeilTokens *current,
+	VeilTokens *fromOut,
+	VeilTokens *targetOut,
+	VeilTokens *activeOut,
+	double *progressOut,
+	bool immediate
+);
+bool veilTokensStepTransition(
+	const VeilTokens *from,
+	const VeilTokens *target,
+	VeilTokens *activeOut,
+	double *progress,
+	double dt,
+	bool reducedMotion
+);
 VeilColor veilTokensAccentColor(VeilAccentId accentId);
 const char *veilTokensAccentLabel(VeilAccentId accentId);
 

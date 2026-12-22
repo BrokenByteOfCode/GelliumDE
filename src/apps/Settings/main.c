@@ -69,8 +69,10 @@ static void syncShellChanges(VeilState *state)
 	{
 		state->needsThemeApply = false;
 		state->needsRedraw = false;
-		veilX11BroadcastThemeChange(state->display, state->root);
-		veilIpcSend("sync-theme");
+		if (!veilIpcSend("sync-theme"))
+		{
+			veilX11BroadcastThemeChange(state->display, state->root);
+		}
 		renderLocal = true;
 	}
 

@@ -1,10 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilSettingsSearch.h"
+#include "ui/corbanI18n.h"
 #include "ui/x11/veilUiInputX11.h"
 
 #include <X11/keysym.h>
-#include <ctype.h>
+#include <stdint.h>
 #include <string.h>
 
 typedef struct
@@ -61,24 +62,120 @@ static int gSelectedResult = 0;
 static int gMatches[CATALOG_COUNT];
 static int gMatchCount = 0;
 
+static const char *tabTitleForSearch(SettingsTab tab)
+{
+	switch (tab)
+	{
+		case TAB_APPEARANCE:
+			return "Appearance";
+		case TAB_DOCK:
+			return "Dock";
+		case TAB_DISPLAYS:
+			return "Displays & Bar";
+		case TAB_WALLPAPER:
+			return "Wallpaper";
+		case TAB_SHORTCUTS:
+			return "Keyboard";
+		case TAB_WINDOWS:
+			return "Windows";
+		case TAB_POWER:
+			return "Power";
+		case TAB_SOUND:
+			return "Sound";
+		case TAB_LANGUAGE:
+			return "Language";
+		case TAB_ABOUT:
+			return "About System";
+		default:
+			return "";
+	}
+}
+
+static uint32_t foldCodepoint(uint32_t cp)
+{
+	if (cp >= 'A' && cp <= 'Z')
+	{
+		return cp + 32;
+	}
+	if (cp >= 0x00C0 && cp <= 0x00DE && cp != 0x00D7)
+	{
+		return cp + 32;
+	}
+	if (cp >= 0x0410 && cp <= 0x042F)
+	{
+		return cp + 32;
+	}
+	if (cp >= 0x0400 && cp <= 0x040F)
+	{
+		return cp + 0x50;
+	}
+	if (cp == 0x0490)
+	{
+		return 0x0491;
+	}
+	return cp;
+}
+
+static uint32_t decodeUtf8Next(const char **ptr)
+{
+	const unsigned char *s = (const unsigned char *)(*ptr);
+	unsigned char c0 = s[0];
+	if (c0 < 0x80)
+	{
+		*ptr += 1;
+		return c0;
+	}
+	if ((c0 & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80)
+	{
+		*ptr += 2;
+		return ((uint32_t)(c0 & 0x1F) << 6) | (uint32_t)(s[1] & 0x3F);
+	}
+	if ((c0 & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80)
+	{
+		*ptr += 3;
+		return ((uint32_t)(c0 & 0x0F) << 12) | ((uint32_t)(s[1] & 0x3F) << 6) | (uint32_t)(s[2] & 0x3F);
+	}
+	if ((c0 & 0xF8) == 0xF0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80 && (s[3] & 0xC0) == 0x80)
+	{
+		*ptr += 4;
+		return ((uint32_t)(c0 & 0x07) << 18) | ((uint32_t)(s[1] & 0x3F) << 12) | ((uint32_t)(s[2] & 0x3F) << 6) | (uint32_t)(s[3] & 0x3F);
+	}
+	*ptr += 1;
+	return c0;
+}
+
 static bool containsInsensitive(const char *haystack, const char *needle)
 {
 	if (haystack == NULL || needle == NULL || needle[0] == '\0')
 	{
 		return true;
 	}
-	size_t nlen = strlen(needle);
-	for (const char *p = haystack; *p != '\0'; p++)
+	const char *hp = haystack;
+	while (*hp != '\0')
 	{
-		size_t i = 0;
-		while (i < nlen && p[i] != '\0' && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i]))
+		const char *hCur = hp;
+		const char *nCur = needle;
+		bool matched = true;
+		while (*nCur != '\0')
 		{
-			i++;
+			if (*hCur == '\0')
+			{
+				matched = false;
+				break;
+			}
+			uint32_t hc = foldCodepoint(decodeUtf8Next(&hCur));
+			uint32_t nc = foldCodepoint(decodeUtf8Next(&nCur));
+			if (hc != nc)
+			{
+				matched = false;
+				break;
+			}
 		}
-		if (i == nlen)
+		if (matched)
 		{
 			return true;
 		}
+		decodeUtf8Next(&hp);
 	}
 	return false;
 }
@@ -93,7 +190,12 @@ static void rebuildMatches(void)
 	}
 	for (int i = 0; i < CATALOG_COUNT; i++)
 	{
-		if (containsInsensitive(kCatalog[i].label, q) || containsInsensitive(kCatalog[i].keywords, q))
+		const char *locLabel = corbanI18nGetCurrent(kCatalog[i].label);
+		const char *tabLabel = corbanI18nGetCurrent(tabTitleForSearch(kCatalog[i].tab));
+		if (containsInsensitive(locLabel, q) ||
+			containsInsensitive(kCatalog[i].label, q) ||
+			containsInsensitive(tabLabel, q) ||
+			containsInsensitive(kCatalog[i].keywords, q))
 		{
 			gMatches[gMatchCount++] = i;
 		}

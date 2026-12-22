@@ -229,18 +229,15 @@ void veilSettingsAnimateTokensTo(VeilState *state, bool immediate)
 	{
 		return;
 	}
-	gSet.themeFrom = state->tokens;
-	veilTokensResolve(&state->config, &gSet.themeTarget);
-	if (immediate || state->config.reducedMotion)
-	{
-		state->tokens = gSet.themeTarget;
-		gSet.themeFrom = gSet.themeTarget;
-		gSet.themeAnimProgress = 1.0;
-	}
-	else
-	{
-		gSet.themeAnimProgress = 0.0;
-	}
+	veilTokensBeginTransition(
+		&state->config,
+		&state->tokens,
+		&gSet.themeFrom,
+		&gSet.themeTarget,
+		&state->tokens,
+		&gSet.themeAnimProgress,
+		immediate
+	);
 }
 
 bool veilSettingsSaveConfig(VeilState *state, const char *context)
@@ -516,11 +513,11 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 
 	if (gSet.tab == TAB_APPEARANCE)
 	{
-		veilSettingsAppearanceClick(state, cx, cw, mx, my, gSet.pageScroll.position);
+		veilSettingsAppearanceClick(state, cx, cw, ch, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DOCK)
 	{
-		veilSettingsDockClick(state, cx, cw, mx, my, gSet.pageScroll.position);
+		veilSettingsDockClick(state, cx, cw, ch, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DISPLAYS)
 	{
@@ -565,7 +562,7 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 	}
 	else if (gSet.tab == TAB_WINDOWS)
 	{
-		veilSettingsWindowsClick(state, cx, cw, mx, my, gSet.pageScroll.position);
+		veilSettingsWindowsClick(state, cx, cw, ch, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_LANGUAGE)
 	{
