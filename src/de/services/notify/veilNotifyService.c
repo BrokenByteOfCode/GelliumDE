@@ -13,7 +13,7 @@ static void addNotification(VeilState *state, uint32_t replacesId, const char *a
 	double now = veilAnimNowSec();
 	if (timeoutSec <= 0.0)
 	{
-		timeoutSec = 5.0;
+		timeoutSec = (double)(state->config.notifyTimeoutSec >= 2 ? state->config.notifyTimeoutSec : 5);
 	}
 
 	int slot = -1;

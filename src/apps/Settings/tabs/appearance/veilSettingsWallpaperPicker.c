@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilSettingsInternal.h"
+#include "veilSettingsSearch.h"
 #include "veilSettingsAbout.h"
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
@@ -208,6 +209,47 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 	VeilSettingsRuntime *r = veilSettingsRuntime();
 	XKeyEvent kev = ev->xkey;
 	KeySym sym = XLookupKeysym(&kev, 0);
+
+	if ((kev.state & ControlMask) != 0 && (sym == XK_f || sym == XK_F))
+	{
+		veilSettingsSearchFocus(state);
+		veilSettingsRender(state);
+		return true;
+	}
+
+	SettingsTab searchTarget = r->tab;
+	if (veilSettingsSearchKey(state, r->win, &kev, sym, &searchTarget))
+	{
+		if (searchTarget != r->tab)
+		{
+			r->tab = searchTarget;
+			r->recordingShortcut = -1;
+			veilScrollInit(&r->pageScroll, 0.22);
+			veilSettingsTabsInitCustomForm(state, &r->customForm);
+			veilSettingsDisplaysReset();
+			veilSettingsKeyboardReset();
+			veilSettingsShortcutsReset();
+			veilSettingsLanguageReset();
+			veilSettingsPowerReset();
+			veilSettingsSoundReset();
+			veilSettingsAboutReset();
+			if (r->tab == TAB_DISPLAYS)
+			{
+				veilSettingsDisplaysRefresh(state);
+			}
+			else if (r->tab == TAB_SOUND)
+			{
+				veilSettingsSoundRefresh(state);
+			}
+			else if (r->tab == TAB_LANGUAGE)
+			{
+				veilSettingsLanguageRefresh();
+			}
+			veilSettingsUpdate(state, 0.008);
+		}
+		veilSettingsRender(state);
+		return true;
+	}
 
 	if (r->tab == TAB_SHORTCUTS && veilSettingsShortcutsKey(state, r->win, &kev, sym, &r->recordingShortcut, &r->customForm))
 	{

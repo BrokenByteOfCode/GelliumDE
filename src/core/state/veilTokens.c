@@ -153,11 +153,42 @@ void veilTokensResolve(const VeilConfig *config, VeilTokens *tokens)
 		tokens->success = rgba(45, 168, 122, 1.0);
 	}
 
+	double rScale = clampAlpha((double)config->windowCornerRadius / 12.0, 0.0, 20.0 / 12.0);
 	tokens->accent = accent;
 	tokens->accentText = white;
-	tokens->radiusSmall = 8.0;
-	tokens->radiusMedium = 14.0;
-	tokens->radiusLarge = 20.0;
+	tokens->radiusSmall = clampAlpha(8.0 * rScale, 0.0, 14.0);
+	tokens->radiusMedium = clampAlpha(14.0 * rScale, 0.0, 22.0);
+	tokens->radiusLarge = clampAlpha(20.0 * rScale, 0.0, 28.0);
 	tokens->fontFamily = "sans-serif";
 	tokens->monoFamily = "monospace";
+}
+
+void veilTokensLerp(const VeilTokens *from, const VeilTokens *to, double t, VeilTokens *out)
+{
+	double s = clampAlpha(t, 0.0, 1.0);
+	out->barSurface = mixColor(from->barSurface, to->barSurface, s, from->barSurface.a + (to->barSurface.a - from->barSurface.a) * s);
+	out->dockSurface = mixColor(from->dockSurface, to->dockSurface, s, from->dockSurface.a + (to->dockSurface.a - from->dockSurface.a) * s);
+	out->panelSurface = mixColor(from->panelSurface, to->panelSurface, s, from->panelSurface.a + (to->panelSurface.a - from->panelSurface.a) * s);
+	out->cardSurface = mixColor(from->cardSurface, to->cardSurface, s, from->cardSurface.a + (to->cardSurface.a - from->cardSurface.a) * s);
+	out->controlSurface = mixColor(from->controlSurface, to->controlSurface, s, from->controlSurface.a + (to->controlSurface.a - from->controlSurface.a) * s);
+	out->hoverSurface = mixColor(from->hoverSurface, to->hoverSurface, s, from->hoverSurface.a + (to->hoverSurface.a - from->hoverSurface.a) * s);
+	out->border = mixColor(from->border, to->border, s, from->border.a + (to->border.a - from->border.a) * s);
+	out->hairline = mixColor(from->hairline, to->hairline, s, from->hairline.a + (to->hairline.a - from->hairline.a) * s);
+	out->titleActiveSurface = mixColor(from->titleActiveSurface, to->titleActiveSurface, s, from->titleActiveSurface.a + (to->titleActiveSurface.a - from->titleActiveSurface.a) * s);
+	out->titleInactiveSurface = mixColor(from->titleInactiveSurface, to->titleInactiveSurface, s, from->titleInactiveSurface.a + (to->titleInactiveSurface.a - from->titleInactiveSurface.a) * s);
+	out->titleActiveBorder = mixColor(from->titleActiveBorder, to->titleActiveBorder, s, from->titleActiveBorder.a + (to->titleActiveBorder.a - from->titleActiveBorder.a) * s);
+	out->titleInactiveBorder = mixColor(from->titleInactiveBorder, to->titleInactiveBorder, s, from->titleInactiveBorder.a + (to->titleInactiveBorder.a - from->titleInactiveBorder.a) * s);
+	out->titleButtonHover = mixColor(from->titleButtonHover, to->titleButtonHover, s, from->titleButtonHover.a + (to->titleButtonHover.a - from->titleButtonHover.a) * s);
+	out->textPrimary = mixColor(from->textPrimary, to->textPrimary, s, from->textPrimary.a + (to->textPrimary.a - from->textPrimary.a) * s);
+	out->textSecondary = mixColor(from->textSecondary, to->textSecondary, s, from->textSecondary.a + (to->textSecondary.a - from->textSecondary.a) * s);
+	out->accent = mixColor(from->accent, to->accent, s, from->accent.a + (to->accent.a - from->accent.a) * s);
+	out->accentText = mixColor(from->accentText, to->accentText, s, from->accentText.a + (to->accentText.a - from->accentText.a) * s);
+	out->danger = mixColor(from->danger, to->danger, s, from->danger.a + (to->danger.a - from->danger.a) * s);
+	out->success = mixColor(from->success, to->success, s, from->success.a + (to->success.a - from->success.a) * s);
+	out->shadow = mixColor(from->shadow, to->shadow, s, from->shadow.a + (to->shadow.a - from->shadow.a) * s);
+	out->radiusSmall = from->radiusSmall + (to->radiusSmall - from->radiusSmall) * s;
+	out->radiusMedium = from->radiusMedium + (to->radiusMedium - from->radiusMedium) * s;
+	out->radiusLarge = from->radiusLarge + (to->radiusLarge - from->radiusLarge) * s;
+	out->fontFamily = to->fontFamily;
+	out->monoFamily = to->monoFamily;
 }

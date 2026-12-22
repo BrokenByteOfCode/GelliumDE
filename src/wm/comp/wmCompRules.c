@@ -126,7 +126,8 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 {
 	WmCompRules rules;
 	memset(&rules, 0, sizeof(rules));
-	rules.cornerRadius = 12.0f;
+	float defaultCorner = (float)state->config.windowCornerRadius;
+	rules.cornerRadius = defaultCorner;
 	rules.hasShadow = true;
 	rules.blurBackground = false;
 	rules.allowAnimations = true;
@@ -338,7 +339,7 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 		rules.cornerRadius = 0.0f;
 	}
 
-	if (w->overrideRedirect && !isPopup && rules.allowAnimations && rules.cornerRadius == 12.0f)
+	if (w->overrideRedirect && !isPopup && rules.allowAnimations && rules.cornerRadius == defaultCorner)
 	{
 		bool fullCover = (w->x <= 0 && w->y <= 0 && w->w >= comp->rootW && w->h >= comp->rootH);
 		if (fullCover)
@@ -353,6 +354,15 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 	if (readBlurRect(comp->display, w->win, comp->atomBlurRect, &rules))
 	{
 		rules.blurBackground = true;
+	}
+
+	if (!state->config.windowShadows)
+	{
+		rules.hasShadow = false;
+	}
+	if (!state->config.windowBlur)
+	{
+		rules.blurBackground = false;
 	}
 
 	w->rules = rules;

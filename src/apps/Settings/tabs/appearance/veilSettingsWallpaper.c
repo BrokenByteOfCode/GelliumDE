@@ -222,9 +222,6 @@ void veilSettingsRenderWallpaper(VeilCanvas *c, const VeilState *state, const Ve
 	static const char *fitOpts[5] = { "Fill", "Fit", "Stretch", "Center", "Tile" };
 	double fitPress = anim->pressedSegKind == DRAG_SEG_WALLPAPER_FIT ? anim->segPress.value : 0.0;
 	veilDrawSegmentedControlInteractive(c, t, cx, modeY + 10.0, cw, 36.0, fitOpts, 5, anim->wallpaperFit.value, anim->wallpaperFit.velocity, false, false, fitPress);
-
-	double testBtnW = cw < 220.0 ? cw : 200.0;
-	veilUiDrawButton(c, t, (VeilRect){ cx, modeY + 66.0, testBtnW, 36.0 }, "Send Test Notification", VEIL_BTN_SECONDARY, false, VEIL_ICON_LOGO, hoveredItem == 6, false);
 }
 
 int veilSettingsWallpaperHoverAt(const VeilState *state, double cx, double cw, double mx, double my)
@@ -252,12 +249,6 @@ int veilSettingsWallpaperHoverAt(const VeilState *state, double cx, double cw, d
 		{
 			return 4;
 		}
-	}
-	double modeY = displayModeY(state);
-	double testBtnW = cw < 220.0 ? cw : 200.0;
-	if (my >= modeY + 66.0 && my <= modeY + 102.0 && mx >= cx && mx <= cx + testBtnW)
-	{
-		return 6;
 	}
 	return -1;
 }
@@ -299,12 +290,6 @@ bool veilSettingsWallpaperClick(VeilState *state, double cx, double cw, double m
 	if (my >= modeY + 10.0 && my <= modeY + 46.0 && mx >= cx && mx <= cx + cw)
 	{
 		veilSettingsBeginControlDrag(DRAG_SEG_WALLPAPER_FIT, mx);
-		return true;
-	}
-	double testBtnW = cw < 220.0 ? cw : 200.0;
-	if (my >= modeY + 66.0 && my <= modeY + 102.0 && mx >= cx && mx <= cx + testBtnW)
-	{
-		veilSettingsSendIpc("notify-test");
 		return true;
 	}
 	return false;

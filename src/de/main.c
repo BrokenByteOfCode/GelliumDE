@@ -29,6 +29,7 @@
 #include "state/veilState.h"
 #include "ui/x11/veilUiInputX11.h"
 #include "utils/veilAnim.h"
+#include "utils/veilWatchdog.h"
 #include "utils/veilExec.h"
 
 #include <X11/XKBlib.h>
@@ -149,12 +150,14 @@ int main(int argc, char **argv)
 	}
 
 	setlocale(LC_CTYPE, "");
+	XInitThreads();
 	signal(SIGINT, handleSignal);
 	signal(SIGTERM, handleSignal);
 	signal(SIGPIPE, SIG_IGN);
 
 	VeilState state;
 	veilStateInit(&state);
+	veilWatchdogBeat("shell", "init");
 
 	const char *sessionInitDone = getenv("GELLIUM_SESSION_INIT_DONE");
 	if (sessionInitDone == NULL || strcmp(sessionInitDone, "1") != 0)
@@ -274,7 +277,8 @@ int main(int argc, char **argv)
 	{
 		int dbusFd = veilNotifyServiceGetFd();
 		int audioFd = veilAudioManagerGetNotifyFd();
-		struct pollfd fds[4];
+		int wpFd = veilWallpaperGetNotifyFd();
+		struct pollfd fds[5];
 		int nfds = 0;
 
 		fds[nfds].fd = xfd;
@@ -312,6 +316,16 @@ int main(int argc, char **argv)
 			nfds++;
 		}
 
+		int wpSlot = -1;
+		if (wpFd >= 0)
+		{
+			wpSlot = nfds;
+			fds[nfds].fd = wpFd;
+			fds[nfds].events = POLLIN;
+			fds[nfds].revents = 0;
+			nfds++;
+		}
+
 		int timeoutMs = 60;
 		if (wasAnimating)
 		{
@@ -339,6 +353,11 @@ int main(int argc, char **argv)
 		if (audioSlot >= 0 && (fds[audioSlot].revents & POLLIN))
 		{
 			veilAudioManagerDrainNotify();
+		}
+
+		if (wpSlot >= 0 && (fds[wpSlot].revents & POLLIN))
+		{
+			veilWallpaperDrainNotify();
 		}
 
 		double now = veilAnimNowSec();
@@ -457,6 +476,7 @@ int main(int argc, char **argv)
 			lastPointerTick = now;
 			veilX11UpdatePointer(&state);
 		}
+		veilWatchdogBeat("shell", "idle");
 
 		if (!wasAnimating && now - lastGeomTick >= 0.50)
 		{
@@ -486,16 +506,18 @@ int main(int argc, char **argv)
 			hadInitialSystemSync = true;
 		}
 
-		if (state.needsWallpaperApply)
-		{
-			state.needsWallpaperApply = false;
-			veilWallpaperApply(&state);
-		}
-
 		if (state.needsThemeApply)
 		{
+			veilWatchdogBeat("shell", "theme_sync");
 			state.needsThemeApply = false;
 			veilThemeSyncApply(&state);
+		}
+
+		if (state.needsWallpaperApply)
+		{
+			veilWatchdogBeat("shell", "wallpaper");
+			state.needsWallpaperApply = false;
+			veilWallpaperApply(&state);
 		}
 
 		if (state.needsRendererRebuild)
@@ -557,7 +579,7 @@ int main(int argc, char **argv)
 		if (state.needsTopBarRebuild)
 		{
 			state.needsTopBarRebuild = false;
-			veilBarRebuild(&state);
+			veilBarResizeOrUpdate(&state);
 			if (veilBootIsActive())
 			{
 				veilBarHideForBoot(&state);
@@ -580,6 +602,33 @@ int main(int argc, char **argv)
 
 		veilBarCheckActiveMonitor(&state);
 
+		bool themeAnim = false;
+		if (state.themeAnimProgress < 1.0)
+		{
+			if (state.config.reducedMotion)
+			{
+				state.themeAnimProgress = 1.0;
+				state.tokens = state.themeTarget;
+			}
+			else
+			{
+				state.themeAnimProgress += dt / 0.28;
+				if (state.themeAnimProgress >= 1.0)
+				{
+					state.themeAnimProgress = 1.0;
+					state.tokens = state.themeTarget;
+				}
+				else
+				{
+					double inv = 1.0 - state.themeAnimProgress;
+					double eased = 1.0 - inv * inv * inv;
+					veilTokensLerp(&state.themeFrom, &state.themeTarget, eased, &state.tokens);
+				}
+			}
+			state.needsRedraw = true;
+			themeAnim = (state.themeAnimProgress < 1.0);
+		}
+
 		bool bootAnim = veilBootUpdate(&state, dt);
 		bool wpAnim = veilWallpaperUpdate(&state, dt);
 		bool barAnim = veilBarUpdate(&state, dt);
@@ -590,10 +639,11 @@ int main(int argc, char **argv)
 		bool switcherAnim = veilSwitcherUpdate(&state, dt);
 		bool launcherAnim = veilLauncherUpdate(&state, dt);
 		bool mobileHomeAnim = veilMobileHomeUpdate(&state, dt);
-		wasAnimating = bootAnim || wpAnim || barAnim || dockAnim || notifyAnim || osdAnim || layoutAnim || switcherAnim || launcherAnim || mobileHomeAnim;
+		wasAnimating = themeAnim || bootAnim || wpAnim || barAnim || dockAnim || notifyAnim || osdAnim || layoutAnim || switcherAnim || launcherAnim || mobileHomeAnim;
 
 		if (state.needsRedraw)
 		{
+			veilWatchdogBeat("shell", "render");
 			state.needsRedraw = false;
 			veilBarRenderAll(&state);
 			veilDockRenderAll(&state);

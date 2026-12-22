@@ -197,6 +197,7 @@ typedef struct
 	Atom gelliumRibbonSupported;
 	Atom gelliumRibbonStrip;
 	Atom gelliumRibbonEvent;
+	Atom gelliumThemeSerial;
 } WmAtoms;
 
 typedef struct
@@ -240,6 +241,9 @@ typedef struct
 
 	VeilConfig config;
 	VeilTokens tokens;
+	VeilTokens themeFrom;
+	VeilTokens themeTarget;
+	double themeAnimProgress;
 	VeilRenderer *renderer;
 	WmComp *comp;
 	WmAtoms atoms;

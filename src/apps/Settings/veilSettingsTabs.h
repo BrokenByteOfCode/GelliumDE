@@ -33,6 +33,9 @@ typedef struct
 	VeilSpring sidebarTab;
 	VeilSpring themeMode;
 	VeilSpring reducedMotion;
+	VeilSpring windowShadows;
+	VeilSpring windowBlur;
+	VeilSpring perfOverlay;
 	VeilSpring renderMode;
 	VeilSpring dockMagnify;
 	VeilSpring dockSuperNumbers;
@@ -42,6 +45,7 @@ typedef struct
 	VeilSpring switcherShowMinimized;
 	VeilSpring dockAllMonitors;
 	VeilSpring snapRoundedCorners;
+	VeilSpring notifyPosition;
 	VeilSpring wallpaperFit;
 	VeilSpring mobileNavSlide;
 	VeilSpring segPress;
@@ -51,7 +55,24 @@ typedef struct
 void veilSettingsTabsInitCustomForm(const VeilState *state, VeilCustomShortcutForm *form);
 VeilInput *veilSettingsTabsActiveCustomInput(VeilCustomShortcutForm *form);
 
-void veilSettingsRenderAppearance(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw);
+void veilSettingsRenderAppearance(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
+double veilSettingsAppearanceMaxScroll(double ch);
+bool veilSettingsAppearanceClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsAppearanceMouseMove(double cx, double cw, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsAppearanceCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+
+void veilSettingsRenderDock(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
+double veilSettingsDockMaxScroll(double ch);
+bool veilSettingsDockClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsDockMouseMove(double cx, double cw, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsDockCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+
+void veilSettingsRenderWindows(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, double ch, double scrollY);
+double veilSettingsWindowsMaxScroll(double ch);
+bool veilSettingsWindowsClick(VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+bool veilSettingsWindowsMouseMove(double cx, double cw, double mx, double my, double scrollY);
+VeilCursorKind veilSettingsWindowsCursorAt(const VeilState *state, double cx, double cw, double mx, double my, double scrollY);
+
 void veilSettingsRenderWallpaper(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw, int hoveredItem, bool pickerRunning, const char *errorMsg);
 int veilSettingsWallpaperHoverAt(const VeilState *state, double cx, double cw, double mx, double my);
 bool veilSettingsWallpaperClick(VeilState *state, double cx, double cw, double mx, double my);
@@ -65,9 +86,6 @@ bool veilSettingsLanguageClick(VeilState *state, double cx, double cw, double wi
 bool veilSettingsLanguageMouseMove(double cx, double cw, double winH, double mx, double my);
 bool veilSettingsLanguageScroll(const VeilState *state, double winH, int deltaSteps);
 VeilCursorKind veilSettingsLanguageCursorAt(double cx, double cw, double winH, double mx, double my);
-
-void veilSettingsRenderDock(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw);
-void veilSettingsRenderWindows(VeilCanvas *c, const VeilState *state, const VeilSettingsAnim *anim, double cx, double cw);
 
 void veilSettingsShortcutsReset(void);
 void veilSettingsShortcutsOpenPopup(const VeilState *state);

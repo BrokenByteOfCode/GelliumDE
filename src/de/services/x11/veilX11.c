@@ -610,16 +610,68 @@ bool veilX11EventMatchesWindow(const XEvent *ev, Window win)
 	return ev->xany.window == win && veilX11EventWindow(ev) == win;
 }
 
+void veilX11BroadcastThemeChange(Display *dpy, Window root)
+{
+	if (dpy == NULL || root == None)
+	{
+		return;
+	}
+	static Atom themeSerialAtom = None;
+	if (themeSerialAtom == None)
+	{
+		themeSerialAtom = XInternAtom(dpy, "_GELLIUM_THEME_SERIAL", False);
+	}
+	unsigned long nextSerial = 1;
+	Atom actualType = None;
+	int actualFormat = 0;
+	unsigned long nitems = 0;
+	unsigned long bytesAfter = 0;
+	unsigned char *prop = NULL;
+	if (XGetWindowProperty(dpy, root, themeSerialAtom, 0, 1, False, XA_CARDINAL, &actualType, &actualFormat, &nitems, &bytesAfter, &prop) == Success && prop != NULL)
+	{
+		if (actualType == XA_CARDINAL && actualFormat == 32 && nitems == 1)
+		{
+			nextSerial = (*(const unsigned long *)prop) + 1;
+		}
+		XFree(prop);
+	}
+	XChangeProperty(dpy, root, themeSerialAtom, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)&nextSerial, 1);
+	XFlush(dpy);
+}
+
+void veilX11WatchThemeChanges(Display *dpy, Window root)
+{
+	if (dpy == NULL || root == None)
+	{
+		return;
+	}
+	XWindowAttributes attr;
+	if (XGetWindowAttributes(dpy, root, &attr))
+	{
+		XSelectInput(dpy, root, attr.your_event_mask | PropertyChangeMask);
+	}
+}
+
 void veilX11PumpWindowEvents(VeilState *state, Window win, VeilX11WindowEventHandler handler, void *userData)
 {
 	if (state == NULL || state->display == NULL || handler == NULL)
 	{
 		return;
 	}
+	static Atom themeSerialAtom = None;
+	if (themeSerialAtom == None)
+	{
+		themeSerialAtom = XInternAtom(state->display, "_GELLIUM_THEME_SERIAL", False);
+	}
 	while (XPending(state->display) > 0)
 	{
 		XEvent ev;
 		XNextEvent(state->display, &ev);
+		if (ev.type == PropertyNotify && ev.xproperty.window == state->root && ev.xproperty.atom == themeSerialAtom)
+		{
+			state->needsThemeApply = true;
+			continue;
+		}
 		if (veilX11EventMatchesWindow(&ev, win))
 		{
 			handler(state, &ev, userData);

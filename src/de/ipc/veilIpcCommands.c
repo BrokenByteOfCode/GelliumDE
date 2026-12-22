@@ -456,6 +456,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		VeilRenderMode prevMode = state->config.renderMode;
 		veilConfigLoad(&state->config);
 		veilSystemUpdateConfig(&state->config);
+		veilSystemRefreshClock(state);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
@@ -487,7 +488,17 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	else if (strcmp(cmd, "theme-toggle") == 0)
 	{
 		state->config.themeMode = state->config.themeMode == VEIL_THEME_DARK ? VEIL_THEME_LIGHT : VEIL_THEME_DARK;
-		veilTokensResolve(&state->config, &state->tokens);
+		state->themeFrom = state->tokens;
+		veilTokensResolve(&state->config, &state->themeTarget);
+		if (state->config.reducedMotion)
+		{
+			state->tokens = state->themeTarget;
+			state->themeAnimProgress = 1.0;
+		}
+		else
+		{
+			state->themeAnimProgress = 0.0;
+		}
 		veilConfigSave(&state->config);
 		if (state->config.wallpaperPreset != VEIL_WALLPAPER_CUSTOM)
 		{
@@ -642,11 +653,22 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	{
 		veilConfigLoad(&state->config);
 		veilSystemUpdateConfig(&state->config);
+		veilSystemRefreshClock(state);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		veilTokensResolve(&state->config, &state->tokens);
+		state->themeFrom = state->tokens;
+		veilTokensResolve(&state->config, &state->themeTarget);
+		if (state->config.reducedMotion)
+		{
+			state->tokens = state->themeTarget;
+			state->themeAnimProgress = 1.0;
+		}
+		else
+		{
+			state->themeAnimProgress = 0.0;
+		}
 		state->needsRedraw = true;
 		snprintf(replyOut, (size_t)replySize, "Config synced");
 	}
@@ -673,11 +695,22 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	{
 		veilConfigLoad(&state->config);
 		veilSystemUpdateConfig(&state->config);
+		veilSystemRefreshClock(state);
 		if (!veilStateLoadLanguage(state))
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		veilTokensResolve(&state->config, &state->tokens);
+		state->themeFrom = state->tokens;
+		veilTokensResolve(&state->config, &state->themeTarget);
+		if (state->config.reducedMotion)
+		{
+			state->tokens = state->themeTarget;
+			state->themeAnimProgress = 1.0;
+		}
+		else
+		{
+			state->themeAnimProgress = 0.0;
+		}
 		if (state->config.wallpaperPreset != VEIL_WALLPAPER_CUSTOM)
 		{
 			state->needsWallpaperApply = true;
@@ -690,6 +723,7 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 	{
 		veilConfigLoad(&state->config);
 		veilSystemUpdateConfig(&state->config);
+		veilSystemRefreshClock(state);
 		state->needsTopBarRebuild = true;
 		state->needsRedraw = true;
 		snprintf(replyOut, (size_t)replySize, "Top bar synced");
@@ -736,14 +770,47 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 		{
 			fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 		}
-		veilTokensResolve(&state->config, &state->tokens);
+		state->themeFrom = state->tokens;
+		veilTokensResolve(&state->config, &state->themeTarget);
+		if (state->config.reducedMotion)
+		{
+			state->tokens = state->themeTarget;
+			state->themeAnimProgress = 1.0;
+		}
+		else
+		{
+			state->themeAnimProgress = 0.0;
+		}
 		state->needsWallpaperApply = true;
 		snprintf(replyOut, (size_t)replySize, "Wallpaper synced");
 	}
 	else if (strcmp(cmd, "notify-test") == 0)
 	{
-		veilNotifyServicePushLocal(state, "Gellium Settings", "Notification check", "Desktop notifications are active on this display.", 4.5);
+		double timeoutSec = (double)(state->config.notifyTimeoutSec >= 2 ? state->config.notifyTimeoutSec : 5);
+		veilNotifyServicePushLocal(state, "Gellium Settings", "Notification check", "Desktop notifications are active on this display.", timeoutSec);
 		snprintf(replyOut, (size_t)replySize, "Test notification sent");
+	}
+	else if (strncmp(cmd, "watchdog-notify ", 16) == 0)
+	{
+		const char *payload = cmd + 16;
+		const char *sep = strchr(payload, '|');
+		if (sep != NULL)
+		{
+			char summary[128];
+			size_t sumLen = (size_t)(sep - payload);
+			if (sumLen >= sizeof(summary))
+			{
+				sumLen = sizeof(summary) - 1;
+			}
+			memcpy(summary, payload, sumLen);
+			summary[sumLen] = '\0';
+			veilNotifyServicePushLocal(state, "Gellium Watchdog", summary, sep + 1, 10.0);
+		}
+		else
+		{
+			veilNotifyServicePushLocal(state, "Gellium Watchdog", "Watchdog Recovery", payload, 10.0);
+		}
+		snprintf(replyOut, (size_t)replySize, "Watchdog notification sent");
 	}
 	else if (strcmp(cmd, "quit") == 0)
 	{

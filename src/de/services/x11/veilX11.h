@@ -60,5 +60,7 @@ typedef void (*VeilX11WindowEventHandler)(VeilState *state, const XEvent *ev, vo
 Window veilX11EventWindow(const XEvent *ev);
 bool veilX11EventMatchesWindow(const XEvent *ev, Window win);
 void veilX11PumpWindowEvents(VeilState *state, Window win, VeilX11WindowEventHandler handler, void *userData);
+void veilX11BroadcastThemeChange(Display *dpy, Window root);
+void veilX11WatchThemeChanges(Display *dpy, Window root);
 
 #endif

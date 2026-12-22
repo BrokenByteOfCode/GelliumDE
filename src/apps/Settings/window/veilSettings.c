@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilSettingsInternal.h"
+#include "veilSettingsSearch.h"
 #include "veilSettingsAbout.h"
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
@@ -106,11 +107,20 @@ double veilSettingsSidebarTabY(int tabIndex, int winH)
 {
 	if (tabIndex == TAB_ABOUT)
 	{
-		double minY = 74.0 + (double)(SETTINGS_TAB_COUNT - 1) * 44.0 + 10.0;
+		double minY = 104.0 + (double)(SETTINGS_TAB_COUNT - 1) * 40.0 + 36.0;
 		double pinnedY = (double)winH - 48.0;
 		return pinnedY > minY ? pinnedY : minY;
 	}
-	return 74.0 + (double)tabIndex * 44.0;
+	double groupGap = 0.0;
+	if (tabIndex >= TAB_SHORTCUTS)
+	{
+		groupGap += 12.0;
+	}
+	if (tabIndex >= TAB_LANGUAGE)
+	{
+		groupGap += 12.0;
+	}
+	return 104.0 + (double)tabIndex * 40.0 + groupGap;
 }
 
 void veilSettingsComputeContentArea(double *cxOut, double *cwOut)
@@ -153,13 +163,21 @@ void veilSettingsUpdateCursor(VeilState *state, double mx, double my)
 		}
 		else if (!kbdOverlay && mx < sbW)
 		{
-			for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
+			VeilCursorKind sCur = veilSettingsSearchCursorAt(10.0, 56.0, sbW - 20.0, (double)gSet.winH - 110.0, mx, my);
+			if (sCur != VEIL_CURSOR_DEFAULT)
 			{
-				double ty = veilSettingsSidebarTabY(i, gSet.winH);
-				if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 36.0)
+				next = sCur;
+			}
+			else if (!veilSettingsSearchHasQuery())
+			{
+				for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
 				{
-					next = VEIL_CURSOR_HAND;
-					break;
+					double ty = veilSettingsSidebarTabY(i, gSet.winH);
+					if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 34.0)
+					{
+						next = VEIL_CURSOR_HAND;
+						break;
+					}
 				}
 			}
 		}
@@ -205,6 +223,26 @@ void veilSettingsUpdateCursor(VeilState *state, double mx, double my)
 	}
 }
 
+void veilSettingsAnimateTokensTo(VeilState *state, bool immediate)
+{
+	if (state == NULL)
+	{
+		return;
+	}
+	gSet.themeFrom = state->tokens;
+	veilTokensResolve(&state->config, &gSet.themeTarget);
+	if (immediate || state->config.reducedMotion)
+	{
+		state->tokens = gSet.themeTarget;
+		gSet.themeFrom = gSet.themeTarget;
+		gSet.themeAnimProgress = 1.0;
+	}
+	else
+	{
+		gSet.themeAnimProgress = 0.0;
+	}
+}
+
 bool veilSettingsSaveConfig(VeilState *state, const char *context)
 {
 	if (state == NULL)
@@ -242,7 +280,12 @@ void veilSettingsInit(VeilState *state)
 	gSet.lastCursor = VEIL_CURSOR_DEFAULT;
 	gSet.hoveredSidebarTab = -1;
 	gSet.hoveredWallpaperItem = -1;
+	gSet.themeFrom = state->tokens;
+	gSet.themeTarget = state->tokens;
+	gSet.themeAnimProgress = 1.0;
 	veilScrollInit(&gSet.shortcutScroll, 0.22);
+	veilScrollInit(&gSet.pageScroll, 0.22);
+	veilSettingsSearchInit(state);
 	veilSettingsTabsInitCustomForm(state, &gSet.customForm);
 	veilSettingsSyncAnimImmediate(state);
 	veilSettingsDisplaysInit();
@@ -292,45 +335,70 @@ void veilSettingsRender(VeilState *state)
 		}
 		else
 		{
-			veilCanvasFillRect(c, 0.0, 56.0, navW, 1.0, 0.0, t->border);
+			veilCanvasFillRect(c, 0.0, 96.0, navW, 1.0, 0.0, t->border);
 		}
 
 		veilDrawIcon(c, VEIL_ICON_LOGO, 26.0, 32.0, 18.0, t->accent);
 		veilDrawTextEllipsized(c, t->fontFamily, navW < 190.0 ? 13.5 : 15.0, true, t->textPrimary, 44.0, 37.0, navW - 56.0, "Gellium Settings");
 
+		veilSettingsSearchRenderInput(c, state, 10.0, 56.0, navW - 20.0);
+
 		static const VeilIconKind tabIcons[SETTINGS_TAB_COUNT] = { VEIL_ICON_PALETTE, VEIL_ICON_DOCK, VEIL_ICON_MONITOR, VEIL_ICON_IMAGE, VEIL_ICON_KEYBOARD, VEIL_ICON_SLIDERS, VEIL_ICON_BOLT, VEIL_ICON_VOLUME_HIGH, VEIL_ICON_GLOBE, VEIL_ICON_INFO };
 
-		double tabPos = veilClamp(gSet.anim.sidebarTab.value, -0.05, (double)(SETTINGS_TAB_COUNT - 1) + 0.05);
-		if (gSet.tab != TAB_ABOUT && tabPos > (double)(TAB_ABOUT - 1))
+		if (veilSettingsSearchHasQuery())
 		{
-			tabPos = (double)(TAB_ABOUT - 1);
+			veilSettingsSearchRenderResults(c, state, 10.0, 104.0, navW - 20.0, (double)gSet.winH - 116.0);
 		}
-		double indY = 74.0 + tabPos * 44.0;
-		if (tabPos > (double)(TAB_ABOUT - 1))
+		else
 		{
-			double yPrev = veilSettingsSidebarTabY(TAB_ABOUT - 1, gSet.winH);
-			double yAbout = veilSettingsSidebarTabY(TAB_ABOUT, gSet.winH);
-			indY = yPrev + (yAbout - yPrev) * (tabPos - (double)(TAB_ABOUT - 1));
-		}
-		veilCanvasFillRect(c, 12.0, veilSettingsSidebarTabY(TAB_ABOUT, gSet.winH) - 9.0, navW - 24.0, 1.0, 0.0, t->border);
-		if (!mobile)
-		{
-			veilCanvasFillRect(c, 10.0, indY, navW - 20.0, 36.0, t->radiusSmall, t->accent);
-		}
-
-		for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
-		{
-			double ty = veilSettingsSidebarTabY(i, gSet.winH);
-			double dist = fabs((double)i - tabPos);
-			double focus = mobile ? 0.0 : veilClamp(1.0 - dist, 0.0, 1.0);
-			bool sel = !mobile && focus > 0.5;
-			if (!sel && gSet.hoveredSidebarTab == i)
+			double tabPos = veilClamp(gSet.anim.sidebarTab.value, -0.05, (double)(SETTINGS_TAB_COUNT - 1) + 0.05);
+			int tabIdx = (int)floor(tabPos + 0.5);
+			if (tabIdx < 0)
 			{
-				veilCanvasFillRect(c, 10.0, ty, navW - 20.0, 36.0, t->radiusSmall, t->hoverSurface);
+				tabIdx = 0;
 			}
-			VeilColor fg = veilColorLerp(t->textPrimary, t->accentText, focus);
-			veilDrawIcon(c, tabIcons[i], 28.0, ty + 18.0, 15.0, fg);
-			veilDrawTextEllipsized(c, t->fontFamily, 12.5, sel, fg, 44.0, ty + 22.5, navW - 56.0, tabLabels[i]);
+			if (tabIdx >= SETTINGS_TAB_COUNT)
+			{
+				tabIdx = SETTINGS_TAB_COUNT - 1;
+			}
+			int lowIdx = (int)floor(tabPos);
+			int highIdx = lowIdx + 1;
+			double frac = tabPos - (double)lowIdx;
+			if (lowIdx < 0)
+			{
+				lowIdx = 0;
+				frac = 0.0;
+			}
+			if (highIdx >= SETTINGS_TAB_COUNT)
+			{
+				highIdx = SETTINGS_TAB_COUNT - 1;
+			}
+			double yLow = veilSettingsSidebarTabY(lowIdx, gSet.winH);
+			double yHigh = veilSettingsSidebarTabY(highIdx, gSet.winH);
+			double indY = yLow + (yHigh - yLow) * veilClamp(frac, 0.0, 1.0);
+
+			veilCanvasFillRect(c, 12.0, veilSettingsSidebarTabY(TAB_SHORTCUTS, gSet.winH) - 7.0, navW - 24.0, 1.0, 0.0, t->border);
+			veilCanvasFillRect(c, 12.0, veilSettingsSidebarTabY(TAB_LANGUAGE, gSet.winH) - 7.0, navW - 24.0, 1.0, 0.0, t->border);
+			veilCanvasFillRect(c, 12.0, veilSettingsSidebarTabY(TAB_ABOUT, gSet.winH) - 9.0, navW - 24.0, 1.0, 0.0, t->border);
+			if (!mobile)
+			{
+				veilCanvasFillRect(c, 10.0, indY, navW - 20.0, 34.0, t->radiusSmall, t->accent);
+			}
+
+			for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
+			{
+				double ty = veilSettingsSidebarTabY(i, gSet.winH);
+				double dist = fabs((double)i - tabPos);
+				double focus = mobile ? 0.0 : veilClamp(1.0 - dist, 0.0, 1.0);
+				bool sel = !mobile && focus > 0.5;
+				if (!sel && gSet.hoveredSidebarTab == i)
+				{
+					veilCanvasFillRect(c, 10.0, ty, navW - 20.0, 34.0, t->radiusSmall, t->hoverSurface);
+				}
+				VeilColor fg = veilColorLerp(t->textPrimary, t->accentText, focus);
+				veilDrawIcon(c, tabIcons[i], 28.0, ty + 17.0, 15.0, fg);
+				veilDrawTextEllipsized(c, t->fontFamily, 12.5, sel, fg, 44.0, ty + 21.5, navW - 56.0, tabLabels[i]);
+			}
 		}
 
 		if (mobile)
@@ -371,11 +439,11 @@ void veilSettingsRender(VeilState *state)
 
 	if (gSet.tab == TAB_APPEARANCE)
 	{
-		veilSettingsRenderAppearance(c, state, &gSet.anim, cx, cw);
+		veilSettingsRenderAppearance(c, state, &gSet.anim, cx, cw, ch, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DOCK)
 	{
-		veilSettingsRenderDock(c, state, &gSet.anim, cx, cw);
+		veilSettingsRenderDock(c, state, &gSet.anim, cx, cw, ch, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DISPLAYS)
 	{
@@ -407,7 +475,7 @@ void veilSettingsRender(VeilState *state)
 	}
 	else
 	{
-		veilSettingsRenderWindows(c, state, &gSet.anim, cx, cw);
+		veilSettingsRenderWindows(c, state, &gSet.anim, cx, cw, ch, gSet.pageScroll.position);
 	}
 
 	if (mobile)
@@ -448,83 +516,11 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 
 	if (gSet.tab == TAB_APPEARANCE)
 	{
-		if (my >= 118.0 && my <= 156.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_SEG_THEME, mx);
-		}
-		else if (((my >= 198.0 && my <= 236.0) || (my >= 242.0 && my <= 280.0)) && mx >= cx && mx <= cx + cw)
-		{
-			double gap = cw < 340.0 ? 6.0 : 8.0;
-			double swW = (cw - gap * 3.0) / 4.0;
-			int row = my >= 242.0 ? 1 : 0;
-			for (int column = 0; column < 4; column++)
-			{
-				double sx = cx + (double)column * (swW + gap);
-				if (mx >= sx && mx <= sx + swW)
-				{
-					int accentIndex = row * 4 + column;
-					if (accentIndex >= VEIL_ACCENT_COUNT)
-					{
-						break;
-					}
-					state->config.accentId = (VeilAccentId)accentIndex;
-					veilTokensResolve(&state->config, &state->tokens);
-					veilSettingsSaveConfig(state, "accent");
-					state->needsWallpaperApply = true;
-					state->needsThemeApply = true;
-					state->needsRedraw = true;
-					break;
-				}
-			}
-		}
-		else if (my >= 312.0 && my <= 346.0 && mx >= cx && mx <= cx + cw)
-		{
-			gSet.drag = DRAG_OPACITY;
-			veilSettingsApplyDrag(state, mx);
-		}
-		else if (my >= 360.0 && my <= 418.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_TOGGLE_REDUCED, mx);
-		}
-		else if (my >= 452.0 && my <= 488.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_SEG_RENDERER, mx);
-		}
-		else if (my >= 502.0 && my <= 556.0 && mx >= cx && mx <= cx + cw)
-		{
-			state->config.perfOverlay = !state->config.perfOverlay;
-			veilSettingsSaveConfig(state, "perf overlay");
-			state->needsRedraw = true;
-		}
+		veilSettingsAppearanceClick(state, cx, cw, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DOCK)
 	{
-		if (my >= 94.0 && my <= 150.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_TOGGLE_DOCK_MAG, mx);
-		}
-		else if (my >= 188.0 && my <= 220.0 && mx >= cx && mx <= cx + cw)
-		{
-			gSet.drag = DRAG_MAG_SCALE;
-			veilSettingsApplyDrag(state, mx);
-		}
-		else if (my >= 256.0 && my <= 288.0 && mx >= cx && mx <= cx + cw)
-		{
-			gSet.drag = DRAG_ICON_SIZE;
-			veilSettingsApplyDrag(state, mx);
-		}
-		else if (my >= 326.0 && my <= 364.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_SEG_DOCK_VIS, mx);
-		}
-		else if (my >= 408.0 && my <= 446.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_SEG_DOCK_PLACE, mx);
-		}
-		else if (my >= 464.0 && my <= 520.0 && mx >= cx && mx <= cx + cw)
-		{
-			veilSettingsBeginControlDrag(DRAG_TOGGLE_DOCK_SUPER_NUMBERS, mx);
-		}
+		veilSettingsDockClick(state, cx, cw, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_DISPLAYS)
 	{
@@ -569,25 +565,7 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 	}
 	else if (gSet.tab == TAB_WINDOWS)
 	{
-		if (mx >= cx && mx <= cx + cw)
-		{
-			if (my >= 114.0 && my <= 150.0)
-			{
-				veilSettingsBeginControlDrag(DRAG_SEG_SW_MON, mx);
-			}
-			else if (my >= 168.0 && my <= 220.0)
-			{
-				veilSettingsBeginControlDrag(DRAG_TOGGLE_SW_MIN, mx);
-			}
-			else if (my >= 262.0 && my <= 298.0)
-			{
-				veilSettingsBeginControlDrag(DRAG_SEG_DOCK_MON, mx);
-			}
-			else if (my >= 316.0 && my <= 370.0)
-			{
-				veilSettingsBeginControlDrag(DRAG_TOGGLE_SNAP_ROUND, mx);
-			}
-		}
+		veilSettingsWindowsClick(state, cx, cw, mx, my, gSet.pageScroll.position);
 	}
 	else if (gSet.tab == TAB_LANGUAGE)
 	{

@@ -297,13 +297,20 @@ void veilBarRenderInstance(VeilState *state, BarInstance *bar, int barCount)
 	}
 
 	double maxTitleW = (padX + w * 0.5 - 120.0) - x;
-	if (maxTitleW > 60.0)
+	if (state->config.barShowActiveApp && maxTitleW > 60.0)
 	{
 		veilDrawTextEllipsizedPlain(c, t->fontFamily, 13.0, true, t->textPrimary, x, textBase, maxTitleW, appTitle);
 	}
 
 	char clockFull[160];
-	snprintf(clockFull, sizeof(clockFull), "%s   %s", state->metrics.dateText, state->metrics.clockText);
+	if (state->config.barShowDate)
+	{
+		snprintf(clockFull, sizeof(clockFull), "%s   %s", state->metrics.dateText, state->metrics.clockText);
+	}
+	else
+	{
+		snprintf(clockFull, sizeof(clockFull), "%s", state->metrics.clockText);
+	}
 	double clockW = veilDrawMeasureTextPlain(c, t->fontFamily, 13.0, true, clockFull);
 	veilDrawTextPlain(c, t->fontFamily, 13.0, true, t->textPrimary, padX + (w - clockW) * 0.5, textBase, clockFull);
 

@@ -41,6 +41,21 @@ static void ensureNotifyWindow(VeilState *state)
 	const VeilMonitor *mon = &state->monitors[monIdx];
 	int x = mon->x + mon->width - NOTIF_W - 14;
 	int y = mon->y + state->config.barHeight + 12;
+	if (state->config.notifyPosition == VEIL_NOTIFY_TOP_LEFT)
+	{
+		x = mon->x + 14;
+		y = mon->y + state->config.barHeight + 12;
+	}
+	else if (state->config.notifyPosition == VEIL_NOTIFY_BOTTOM_RIGHT)
+	{
+		x = mon->x + mon->width - NOTIF_W - 14;
+		y = mon->y + mon->height - NOTIF_MAX_H - 14;
+	}
+	else if (state->config.notifyPosition == VEIL_NOTIFY_BOTTOM_LEFT)
+	{
+		x = mon->x + 14;
+		y = mon->y + mon->height - NOTIF_MAX_H - 14;
+	}
 
 	if (gNotifyWin == None)
 	{

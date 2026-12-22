@@ -38,7 +38,17 @@ static bool pollThemeConfigChange(VeilState *state, FmApp *app, const char *conf
 	*lastMtime = st.st_mtim;
 	*lastSize = st.st_size;
 	veilConfigLoad(&state->config);
-	veilTokensResolve(&state->config, &state->tokens);
+	state->themeFrom = state->tokens;
+	veilTokensResolve(&state->config, &state->themeTarget);
+	if (state->config.reducedMotion)
+	{
+		state->tokens = state->themeTarget;
+		state->themeAnimProgress = 1.0;
+	}
+	else
+	{
+		state->themeAnimProgress = 0.0;
+	}
 	veilStateLoadLanguage(state);
 	if (state->renderer != NULL)
 	{
@@ -156,11 +166,30 @@ int main(int argc, char **argv)
 		}
 	}
 
+	veilX11WatchThemeChanges(state.display, state.root);
 	while (app.running && !gSignalStop)
 	{
 		veilX11PumpWindowEvents(&state, app.win, dispatchFmEvent, &app);
 
 		double now = veilAnimNowSec();
+		if (state.needsThemeApply)
+		{
+			state.needsThemeApply = false;
+			veilConfigLoad(&state.config);
+			state.themeFrom = state.tokens;
+			veilTokensResolve(&state.config, &state.themeTarget);
+			if (state.config.reducedMotion)
+			{
+				state.tokens = state.themeTarget;
+				state.themeAnimProgress = 1.0;
+			}
+			else
+			{
+				state.themeAnimProgress = 0.0;
+			}
+			veilStateLoadLanguage(&state);
+			fmRequestRedraw(&app);
+		}
 		if (now - lastConfCheck >= 0.25)
 		{
 			lastConfCheck = now;
@@ -181,7 +210,34 @@ int main(int argc, char **argv)
 		if (dt > 0.05) { dt = 0.05; }
 		lastTick = now;
 
-		bool animating = fmWindowUpdate(&state, &app, dt);
+		bool themeAnim = false;
+		if (state.themeAnimProgress < 1.0)
+		{
+			if (state.config.reducedMotion)
+			{
+				state.themeAnimProgress = 1.0;
+				state.tokens = state.themeTarget;
+			}
+			else
+			{
+				state.themeAnimProgress += dt / 0.28;
+				if (state.themeAnimProgress >= 1.0)
+				{
+					state.themeAnimProgress = 1.0;
+					state.tokens = state.themeTarget;
+				}
+				else
+				{
+					double inv = 1.0 - state.themeAnimProgress;
+					double eased = 1.0 - inv * inv * inv;
+					veilTokensLerp(&state.themeFrom, &state.themeTarget, eased, &state.tokens);
+				}
+			}
+			fmRequestRedraw(&app);
+			themeAnim = (state.themeAnimProgress < 1.0);
+		}
+
+		bool animating = fmWindowUpdate(&state, &app, dt) || themeAnim;
 		bool infoUpdated = fmInfoModalPoll(&app);
 		if (animating || infoUpdated || app.needsRedraw)
 		{

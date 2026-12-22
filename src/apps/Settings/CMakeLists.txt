@@ -13,15 +13,18 @@ gellium_generate_about(
 add_executable(gellium-settings
 	main.c
 	window/veilSettings.c
+	window/veilSettingsSearch.c
 	window/veilSettingsIcon.c
 	window/veilSettingsWindow.c
 	window/veilSettingsDrag.c
 	system/veilSettingsSystemInfo.c
 	system/veilSettingsKeyboardData.c
+	tabs/appearance/veilSettingsUiHelpers.c
 	tabs/appearance/veilSettingsAppearance.c
 	tabs/appearance/veilSettingsWallpaper.c
 	tabs/appearance/veilSettingsWallpaperPicker.c
-	tabs/appearance/veilSettingsDockWindows.c
+	tabs/appearance/veilSettingsDock.c
+	tabs/appearance/veilSettingsWindows.c
 	tabs/appearance/veilSettingsCursor.c
 	tabs/displays/veilSettingsDisplays.c
 	tabs/displays/veilSettingsDisplaysInput.c

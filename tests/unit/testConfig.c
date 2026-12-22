@@ -66,6 +66,16 @@ static void testConfigRoundTrip(void)
 	saved.switcherAllMonitors = false;
 	saved.switcherShowMinimized = false;
 	saved.reducedMotion = true;
+	saved.windowCornerRadius = 16;
+	saved.windowShadows = false;
+	saved.windowBlur = false;
+	saved.snapGap = 10;
+	saved.clock24Hour = false;
+	saved.clockShowSeconds = true;
+	saved.barShowDate = false;
+	saved.barShowActiveApp = false;
+	saved.notifyPosition = VEIL_NOTIFY_BOTTOM_LEFT;
+	saved.notifyTimeoutSec = 9;
 	saved.renderMode = VEIL_RENDER_SOFTWARE;
 	saved.brightnessPercent = 65.0;
 	saved.screenOffMinutes = 15;
@@ -98,6 +108,16 @@ static void testConfigRoundTrip(void)
 	check(loaded.switcherAllMonitors == false, "loaded switcherAllMonitors");
 	check(loaded.switcherShowMinimized == false, "loaded switcherShowMinimized");
 	check(loaded.reducedMotion == true, "loaded reducedMotion");
+	check(loaded.windowCornerRadius == 16, "loaded windowCornerRadius");
+	check(loaded.windowShadows == false, "loaded windowShadows");
+	check(loaded.windowBlur == false, "loaded windowBlur");
+	check(loaded.snapGap == 10, "loaded snapGap");
+	check(loaded.clock24Hour == false, "loaded clock24Hour");
+	check(loaded.clockShowSeconds == true, "loaded clockShowSeconds");
+	check(loaded.barShowDate == false, "loaded barShowDate");
+	check(loaded.barShowActiveApp == false, "loaded barShowActiveApp");
+	check(loaded.notifyPosition == VEIL_NOTIFY_BOTTOM_LEFT, "loaded notifyPosition");
+	check(loaded.notifyTimeoutSec == 9, "loaded notifyTimeoutSec");
 	check(loaded.renderMode == VEIL_RENDER_SOFTWARE, "loaded renderMode software");
 	check(fabs(loaded.brightnessPercent - 65.0) < 0.2, "loaded brightnessPercent");
 	check(loaded.screenOffMinutes == 15, "loaded screenOffMinutes");
@@ -309,11 +329,42 @@ static void testKeyboardLayouts(void)
 	check(veilLayoutCycleNext(0, 1) == 0, "cycle single");
 }
 
+static void testTokenLerp(void)
+{
+	VeilConfig cfgA;
+	VeilConfig cfgB;
+	veilConfigInitDefaults(&cfgA);
+	veilConfigInitDefaults(&cfgB);
+	cfgA.windowCornerRadius = 0;
+	cfgA.accentId = VEIL_ACCENT_OCEAN;
+	cfgB.windowCornerRadius = 12;
+	cfgB.accentId = VEIL_ACCENT_TEAL;
+
+	VeilTokens tokA;
+	VeilTokens tokB;
+	VeilTokens mid;
+	veilTokensResolve(&cfgA, &tokA);
+	veilTokensResolve(&cfgB, &tokB);
+
+	veilTokensLerp(&tokA, &tokB, 0.0, &mid);
+	check(fabs(mid.radiusMedium - tokA.radiusMedium) < 0.001, "lerp t=0 radius");
+	check(fabs(mid.accent.r - tokA.accent.r) < 0.001, "lerp t=0 accent.r");
+
+	veilTokensLerp(&tokA, &tokB, 0.5, &mid);
+	check(fabs(mid.radiusMedium - (tokA.radiusMedium + tokB.radiusMedium) * 0.5) < 0.001, "lerp t=0.5 radius");
+	check(fabs(mid.accent.g - (tokA.accent.g + tokB.accent.g) * 0.5) < 0.001, "lerp t=0.5 accent.g");
+
+	veilTokensLerp(&tokA, &tokB, 1.0, &mid);
+	check(fabs(mid.radiusMedium - tokB.radiusMedium) < 0.001, "lerp t=1 radius");
+	check(fabs(mid.accent.b - tokB.accent.b) < 0.001, "lerp t=1 accent.b");
+}
+
 int main(void)
 {
 	testKeyboardLayouts();
 	testConfigRoundTrip();
 	testTokenContrast();
+	testTokenLerp();
 	testSpringAnimation();
 	testSmoothScroll();
 

@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WALLPAPER_FADE_SEC 0.26
+#define WALLPAPER_FADE_SEC 0.36
 
 typedef struct
 {
@@ -298,75 +298,30 @@ static void beginCrossfade(VeilState *state)
 	}
 }
 
-void veilWallpaperApply(VeilState *state)
+static void commitRenderedWallpaper(VeilState *state, VeilImage *rootImg, const VeilWallpaperJob *job)
 {
-	if (state->display == NULL || state->rootWidth <= 0 || state->rootHeight <= 0)
+	if (state == NULL || state->display == NULL || rootImg == NULL || job == NULL)
 	{
-		return;
-	}
-
-	if (gHasApplied && gRootPixmap != None &&
-		state->config.wallpaperPreset == gAppliedPreset &&
-		state->config.wallpaperFit == gAppliedFit &&
-		state->rootWidth == gAppliedRootW &&
-		state->rootHeight == gAppliedRootH &&
-		state->monitorCount == gAppliedMonitors &&
-		strcmp(state->config.wallpaperPath, gAppliedPath) == 0)
-	{
-		if (state->config.wallpaperPreset == VEIL_WALLPAPER_CUSTOM ||
-			(fabs(state->tokens.accent.r - gAppliedAccent.r) < 0.001 &&
-			 fabs(state->tokens.accent.g - gAppliedAccent.g) < 0.001 &&
-			 fabs(state->tokens.accent.b - gAppliedAccent.b) < 0.001))
+		if (rootImg != NULL)
 		{
-			return;
+			veilImageDestroy(rootImg);
 		}
+		return;
 	}
 
 	beginCrossfade(state);
 
-	VeilImage *rootImg = veilImageCreate(state->rootWidth, state->rootHeight);
-	if (rootImg == NULL)
+	for (int i = 0; i < job->monitorCount && i < VEIL_MAX_MONITORS; i++)
 	{
-		return;
-	}
-
-	uint32_t bg = veilWallpaperPackRgbDithered(0.014, 0.018, 0.028, 0, 0);
-	size_t totalPixels = (size_t)state->rootWidth * (size_t)state->rootHeight;
-	for (size_t i = 0; i < totalPixels; i++)
-	{
-		rootImg->pixels[i] = bg;
-	}
-
-	VeilImage *customImg = NULL;
-	if (state->config.wallpaperPreset == VEIL_WALLPAPER_CUSTOM && state->config.wallpaperPath[0] != '\0')
-	{
-		customImg = veilImageLoadFile(state->config.wallpaperPath);
-	}
-
-	for (int i = 0; i < state->monitorCount; i++)
-	{
-		const VeilMonitor *mon = &state->monitors[i];
-		if (customImg != NULL)
-		{
-			veilWallpaperDrawImageMonitor(rootImg, customImg, state->config.wallpaperFit, mon->x, mon->y, mon->width, mon->height);
-		}
-		else
-		{
-			veilWallpaperDrawPresetMonitor(rootImg, state->config.wallpaperPreset, state->tokens.accent, mon->x, mon->y, mon->width, mon->height);
-		}
+		const VeilMonitor *mon = &job->monitors[i];
 		cacheMonitorImage(i, rootImg, mon->x, mon->y, mon->width, mon->height);
-	}
-
-	if (customImg != NULL)
-	{
-		veilImageDestroy(customImg);
 	}
 
 	Pixmap newPixmap = XCreatePixmap(
 		state->display,
 		state->root,
-		(unsigned int)state->rootWidth,
-		(unsigned int)state->rootHeight,
+		(unsigned int)job->rootWidth,
+		(unsigned int)job->rootHeight,
 		(unsigned int)DefaultDepth(state->display, state->screen)
 	);
 
@@ -393,19 +348,84 @@ void veilWallpaperApply(VeilState *state)
 	}
 
 	gRootPixmap = newPixmap;
-	gAppliedPreset = state->config.wallpaperPreset;
-	gAppliedFit = state->config.wallpaperFit;
-	snprintf(gAppliedPath, sizeof(gAppliedPath), "%s", state->config.wallpaperPath);
-	gAppliedAccent = state->tokens.accent;
-	gAppliedRootW = state->rootWidth;
-	gAppliedRootH = state->rootHeight;
-	gAppliedMonitors = state->monitorCount;
+	gAppliedPreset = job->preset;
+	gAppliedFit = job->fit;
+	snprintf(gAppliedPath, sizeof(gAppliedPath), "%s", job->path);
+	gAppliedAccent = job->accent;
+	gAppliedRootW = job->rootWidth;
+	gAppliedRootH = job->rootHeight;
+	gAppliedMonitors = job->monitorCount;
 	gHasApplied = true;
+}
+
+void veilWallpaperApply(VeilState *state)
+{
+	if (state->display == NULL || state->rootWidth <= 0 || state->rootHeight <= 0)
+	{
+		return;
+	}
+
+	VeilColor targetAccent = veilTokensAccentColor(state->config.accentId);
+	if (gHasApplied && gRootPixmap != None &&
+		state->config.wallpaperPreset == gAppliedPreset &&
+		state->config.wallpaperFit == gAppliedFit &&
+		state->rootWidth == gAppliedRootW &&
+		state->rootHeight == gAppliedRootH &&
+		state->monitorCount == gAppliedMonitors &&
+		strcmp(state->config.wallpaperPath, gAppliedPath) == 0)
+	{
+		if (state->config.wallpaperPreset == VEIL_WALLPAPER_CUSTOM ||
+			(fabs(targetAccent.r - gAppliedAccent.r) < 0.001 &&
+			 fabs(targetAccent.g - gAppliedAccent.g) < 0.001 &&
+			 fabs(targetAccent.b - gAppliedAccent.b) < 0.001))
+		{
+			return;
+		}
+	}
+
+	VeilWallpaperJob job;
+	memset(&job, 0, sizeof(job));
+	job.preset = state->config.wallpaperPreset;
+	job.fit = state->config.wallpaperFit;
+	snprintf(job.path, sizeof(job.path), "%s", state->config.wallpaperPath);
+	job.accent = targetAccent;
+	job.rootWidth = state->rootWidth;
+	job.rootHeight = state->rootHeight;
+	job.monitorCount = state->monitorCount < VEIL_MAX_MONITORS ? state->monitorCount : VEIL_MAX_MONITORS;
+	for (int i = 0; i < job.monitorCount; i++)
+	{
+		job.monitors[i] = state->monitors[i];
+	}
+
+	if (!gHasApplied || gRootPixmap == None)
+	{
+		VeilImage *rootImg = veilWallpaperBuildRootImage(&job);
+		if (rootImg != NULL)
+		{
+			commitRenderedWallpaper(state, rootImg, &job);
+		}
+		return;
+	}
+
+	veilWallpaperWorkerSubmit(&job);
 }
 
 bool veilWallpaperUpdate(VeilState *state, double dt)
 {
-	if (!gFadeActive || state == NULL || state->display == NULL)
+	if (state == NULL || state->display == NULL)
+	{
+		return false;
+	}
+
+	VeilImage *readyImg = NULL;
+	VeilWallpaperJob readyJob;
+	if (veilWallpaperWorkerTakeReady(&readyImg, &readyJob))
+	{
+		commitRenderedWallpaper(state, readyImg, &readyJob);
+		return gFadeActive;
+	}
+
+	if (!gFadeActive)
 	{
 		return false;
 	}
@@ -446,6 +466,7 @@ const VeilImage *veilWallpaperGetMonitorImage(int monitorIndex)
 
 void veilWallpaperShutdown(VeilState *state)
 {
+	veilWallpaperWorkerShutdown();
 	destroyFadeOverlay(state != NULL ? state->display : NULL);
 
 	for (int i = 0; i < VEIL_MAX_MONITORS; i++)

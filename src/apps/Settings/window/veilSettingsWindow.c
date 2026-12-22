@@ -1,4 +1,5 @@
 #include "veilSettingsInternal.h"
+#include "veilSettingsSearch.h"
 #include "veilSettingsAbout.h"
 #include "veilSettingsDisplays.h"
 #include "veilSettingsKeyboard.h"
@@ -28,7 +29,33 @@ bool veilSettingsUpdate(VeilState *state, double dt)
 	}
 
 	bool active = veilSettingsUpdateSprings(state, dt);
+	if (r->themeAnimProgress < 1.0)
+	{
+		if (state->config.reducedMotion)
+		{
+			r->themeAnimProgress = 1.0;
+			state->tokens = r->themeTarget;
+		}
+		else
+		{
+			r->themeAnimProgress += dt / 0.28;
+			if (r->themeAnimProgress >= 1.0)
+			{
+				r->themeAnimProgress = 1.0;
+				state->tokens = r->themeTarget;
+			}
+			else
+			{
+				double inv = 1.0 - r->themeAnimProgress;
+				double eased = 1.0 - inv * inv * inv;
+				veilTokensLerp(&r->themeFrom, &r->themeTarget, eased, &state->tokens);
+			}
+		}
+		active = true;
+	}
+	active |= veilSettingsSearchUpdate(state, dt);
 	active |= veilSettingsPollWallpaperPicker(state);
+	active |= veilScrollUpdate(&r->pageScroll, dt, state->config.reducedMotion);
 	double nowSec = veilAnimNowSec();
 	bool reduced = state->config.reducedMotion;
 	if (r->tab == TAB_SHORTCUTS)
@@ -319,26 +346,31 @@ static void handleMotionNotify(VeilState *state, const XEvent *ev)
 		return;
 	}
 
+	bool needRedraw = false;
 	bool kbdOverlay = (r->tab == TAB_SHORTCUTS && (veilSettingsKeyboardHasOpenPicker() || veilSettingsKeyboardInShortcutsView()));
 	int prevSidebar = r->hoveredSidebarTab;
 	int nextSidebar = -1;
 	double sbW = veilSettingsSidebarWidth();
 	if (!kbdOverlay && mx < sbW)
 	{
-		for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
+		needRedraw |= veilSettingsSearchMouseMove(state, 10.0, 56.0, sbW - 20.0, (double)r->winH - 110.0, mx, my);
+		if (!veilSettingsSearchHasQuery())
 		{
-			double ty = veilSettingsSidebarTabY(i, r->winH);
-			if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 36.0)
+			for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
 			{
-				nextSidebar = i;
-				break;
+				double ty = veilSettingsSidebarTabY(i, r->winH);
+				if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 34.0)
+				{
+					nextSidebar = i;
+					break;
+				}
 			}
 		}
 	}
 	r->hoveredSidebarTab = nextSidebar;
 	bool prevMobBtn = r->hoveredMobileNavBtn;
 	r->hoveredMobileNavBtn = veilUiRectContains(veilSettingsMobileNavBtnRect(), mx, my);
-	bool needRedraw = (prevSidebar != nextSidebar) || (prevMobBtn != r->hoveredMobileNavBtn);
+	needRedraw |= (prevSidebar != nextSidebar) || (prevMobBtn != r->hoveredMobileNavBtn);
 
 	if (veilSettingsIsMobileLayout() && r->mobileShowNav)
 	{
@@ -405,6 +437,27 @@ static void handleMotionNotify(VeilState *state, const XEvent *ev)
 		veilSettingsComputeContentArea(&cx, &cw);
 		needRedraw |= veilSettingsLanguageMouseMove(cx, cw, ch, mx, localY);
 	}
+	else if (r->tab == TAB_APPEARANCE)
+	{
+		double cx = 0.0;
+		double cw = 0.0;
+		veilSettingsComputeContentArea(&cx, &cw);
+		needRedraw |= veilSettingsAppearanceMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+	}
+	else if (r->tab == TAB_DOCK)
+	{
+		double cx = 0.0;
+		double cw = 0.0;
+		veilSettingsComputeContentArea(&cx, &cw);
+		needRedraw |= veilSettingsDockMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+	}
+	else if (r->tab == TAB_WINDOWS)
+	{
+		double cx = 0.0;
+		double cw = 0.0;
+		veilSettingsComputeContentArea(&cx, &cw);
+		needRedraw |= veilSettingsWindowsMouseMove(cx, cw, mx, localY, r->pageScroll.position);
+	}
 	else if (r->tab == TAB_ABOUT)
 	{
 		needRedraw |= veilSettingsAboutMouseMove(mx, localY);
@@ -424,6 +477,31 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
 	double mx = (double)ev->xbutton.x / s;
 	double my = (double)ev->xbutton.y / s;
+
+	if ((r->tab == TAB_APPEARANCE || r->tab == TAB_DOCK || r->tab == TAB_WINDOWS) && (ev->xbutton.button == Button4 || ev->xbutton.button == Button5))
+	{
+		double ch = veilSettingsContentHeight();
+		double maxS = 0.0;
+		if (r->tab == TAB_APPEARANCE)
+		{
+			maxS = veilSettingsAppearanceMaxScroll(ch);
+		}
+		else if (r->tab == TAB_DOCK)
+		{
+			maxS = veilSettingsDockMaxScroll(ch);
+		}
+		else
+		{
+			maxS = veilSettingsWindowsMaxScroll(ch);
+		}
+		veilScrollSetBounds(&r->pageScroll, maxS);
+		int dir = ev->xbutton.button == Button4 ? -1 : 1;
+		if (veilScrollWheel(&r->pageScroll, dir, 48.0, nowSec) && state->config.reducedMotion)
+		{
+			veilSettingsRender(state);
+		}
+		return true;
+	}
 
 	if (r->tab == TAB_DISPLAYS && (ev->xbutton.button == Button4 || ev->xbutton.button == Button5))
 	{
@@ -554,15 +632,56 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 
 	if (mx < sbW)
 	{
+		SettingsTab searchTab = r->tab;
+		if (veilSettingsSearchMouseDown(state, 10.0, 56.0, sbW - 20.0, (double)r->winH - 110.0, mx, my, (ev->xbutton.state & ShiftMask) != 0, &searchTab))
+		{
+			if (searchTab != r->tab)
+			{
+				r->tab = searchTab;
+				r->mobileShowNav = false;
+				r->hoveredSidebarTab = -1;
+				r->recordingShortcut = -1;
+				veilScrollInit(&r->pageScroll, 0.22);
+				veilSettingsTabsInitCustomForm(state, &r->customForm);
+				veilSettingsDisplaysReset();
+				veilSettingsKeyboardReset();
+				veilSettingsShortcutsReset();
+				veilSettingsLanguageReset();
+				veilSettingsPowerReset();
+				veilSettingsSoundReset();
+				veilSettingsAboutReset();
+				if (r->tab == TAB_DISPLAYS)
+				{
+					veilSettingsDisplaysRefresh(state);
+				}
+				else if (r->tab == TAB_SOUND)
+				{
+					veilSettingsSoundRefresh(state);
+				}
+				else if (r->tab == TAB_LANGUAGE)
+				{
+					veilSettingsLanguageRefresh();
+				}
+			}
+			veilSettingsUpdate(state, 0.008);
+			veilSettingsRender(state);
+			veilSettingsUpdateCursor(state, mx, my);
+			return true;
+		}
+		if (veilSettingsSearchHasQuery())
+		{
+			return true;
+		}
 		for (int i = 0; i < SETTINGS_TAB_COUNT; i++)
 		{
 			double ty = veilSettingsSidebarTabY(i, r->winH);
-			if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 36.0)
+			if (mx >= 10.0 && mx <= sbW - 10.0 && my >= ty && my <= ty + 34.0)
 			{
 				r->tab = (SettingsTab)i;
 				r->mobileShowNav = false;
 				r->hoveredSidebarTab = -1;
 				r->recordingShortcut = -1;
+				veilScrollInit(&r->pageScroll, 0.22);
 				veilSettingsTabsInitCustomForm(state, &r->customForm);
 				veilSettingsDisplaysReset();
 				veilSettingsKeyboardReset();
@@ -611,7 +730,8 @@ bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 	VeilInput *activeInput = NULL;
 	if (r->open)
 	{
-		if (r->tab == TAB_SHORTCUTS)
+		activeInput = veilSettingsSearchActiveInput();
+		if (activeInput == NULL && r->tab == TAB_SHORTCUTS)
 		{
 			activeInput = veilSettingsTabsActiveCustomInput(&r->customForm);
 			if (activeInput == NULL)
@@ -702,6 +822,7 @@ bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 		}
 		if (ev->xbutton.button == Button1)
 		{
+			veilSettingsSearchMouseUp();
 			veilSettingsShortcutsMouseUp(&r->customForm);
 			veilSettingsKeyboardMouseUp(state);
 			if (r->tab == TAB_SOUND)

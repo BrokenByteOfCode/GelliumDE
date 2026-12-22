@@ -278,7 +278,7 @@ void wmSnapPreviewShow(WmState *state, WmSnapZone zone, int monitorIndex, WmRect
 	}
 
 	WmRect targetRect;
-	if (!wmSnapPreviewComputeTargetRect(workArea, zone, state->config.snapRoundedCorners ? 6 : 0, &targetRect))
+	if (!wmSnapPreviewComputeTargetRect(workArea, zone, state->config.snapRoundedCorners ? state->config.snapGap : 0, &targetRect))
 	{
 		return;
 	}

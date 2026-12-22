@@ -125,6 +125,7 @@ installer_install()
 	installer_install_file "${BUILD_DIR}/src/corban/libcorban.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban.so.0" 0755
 	installer_install_file "${BUILD_DIR}/src/corban/libcorban_x11.so.0.1.1" "${BIN_DIR%/bin}/lib/libcorban_x11.so.0" 0755
 	installer_install_file "${BUILD_DIR}/gellium-ctl" "${BIN_DIR}/gellium-ctl" 0755
+	installer_install_file "${BUILD_DIR}/gellium-watchdog" "${BIN_DIR}/gellium-watchdog" 0755
 	installer_install_file "${PROJECT_DIR}/scripts/start-gellium.sh" "${BIN_DIR}/start-gellium.sh" 0755
 	local language_data_dir="${BIN_DIR%/bin}/share"
 	if [[ "${INSTALL_MODE}" == "user" ]]; then
@@ -238,6 +239,7 @@ installer_uninstall()
 		"${BIN_DIR%/bin}/lib/libcorban.so.0"
 		"${BIN_DIR%/bin}/lib/libcorban_x11.so.0"
 		"${BIN_DIR}/gellium-ctl"
+		"${BIN_DIR}/gellium-watchdog"
 		"${BIN_DIR}/gellium-portal"
 		"${BIN_DIR}/start-gellium.sh"
 		"${language_data_dir}/gellium/language/english.toml"

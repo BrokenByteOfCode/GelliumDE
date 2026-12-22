@@ -297,7 +297,7 @@ static void finishDrag(WmState *state, int rootX, int rootY)
 			else
 			{
 				WmRect target;
-				if (wmLayoutComputeSnapRect(work, snapZone, state->config.snapRoundedCorners ? 6 : 0, &target))
+				if (wmLayoutComputeSnapRect(work, snapZone, state->config.snapRoundedCorners ? state->config.snapGap : 0, &target))
 				{
 					c->savedRect = state->dragStartRect;
 					c->hasSavedRect = true;

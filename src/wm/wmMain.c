@@ -6,6 +6,7 @@
 #include "wm/wmFrame.h"
 #include "wm/wmInput.h"
 #include "wm/wmState.h"
+#include "utils/veilWatchdog.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -19,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 #include <unistd.h>
 
 static double wmNowSec(void)
@@ -301,10 +303,44 @@ static void handleScreenLayoutChanged(WmState *state, XEvent *ev)
 
 static void handleReloadConfig(WmState *state)
 {
+	veilWatchdogBeat("wm", "reload_config");
 	VeilRenderMode prevRender = state->config.renderMode;
+	char prevPrimary[VEIL_NAME_MAX];
+	snprintf(prevPrimary, sizeof(prevPrimary), "%s", state->config.primaryMonitor);
 	veilConfigLoad(&state->config);
-	veilTokensResolve(&state->config, &state->tokens);
-	if (state->config.renderMode != prevRender || state->renderer == NULL)
+	const char *forceSw = getenv("GELLIUM_FORCE_SOFTWARE");
+	if (forceSw != NULL && strcmp(forceSw, "1") == 0)
+	{
+		state->config.renderMode = VEIL_RENDER_SOFTWARE;
+	}
+	VeilTokens nextTarget;
+	veilTokensResolve(&state->config, &nextTarget);
+	bool tokensChanged = (
+		fabs(nextTarget.accent.r - state->themeTarget.accent.r) > 0.001 ||
+		fabs(nextTarget.accent.g - state->themeTarget.accent.g) > 0.001 ||
+		fabs(nextTarget.accent.b - state->themeTarget.accent.b) > 0.001 ||
+		fabs(nextTarget.panelSurface.r - state->themeTarget.panelSurface.r) > 0.001 ||
+		fabs(nextTarget.panelSurface.g - state->themeTarget.panelSurface.g) > 0.001 ||
+		fabs(nextTarget.panelSurface.b - state->themeTarget.panelSurface.b) > 0.001 ||
+		fabs(nextTarget.radiusMedium - state->themeTarget.radiusMedium) > 0.01
+	);
+	if (tokensChanged)
+	{
+		state->themeFrom = state->tokens;
+		state->themeTarget = nextTarget;
+		if (state->config.reducedMotion)
+		{
+			state->tokens = state->themeTarget;
+			state->themeAnimProgress = 1.0;
+		}
+		else
+		{
+			state->themeAnimProgress = 0.0;
+		}
+	}
+	bool renderChanged = (state->config.renderMode != prevRender || state->renderer == NULL);
+	bool primaryChanged = (strcmp(prevPrimary, state->config.primaryMonitor) != 0);
+	if (renderChanged)
 	{
 		for (int i = 0; i < state->clientCount; i++)
 		{
@@ -312,14 +348,17 @@ static void handleReloadConfig(WmState *state)
 		}
 		wmInputShutdown(state);
 		veilRendererDestroy(state->renderer);
-		state->renderer = veilRendererCreate(state->display, state->screen, state->config.renderMode);
+		state->renderer = veilRendererCreate(state->display, state->screen, VEIL_RENDER_SOFTWARE);
 		wmInputInit(state);
 	}
-	refreshMonitors(state);
+	if (renderChanged || primaryChanged)
+	{
+		refreshMonitors(state);
+		wmEwmhPublishWorkarea(state);
+		wmClientReclampMonitors(state);
+		wmCompHandleResizeScreen(state);
+	}
 	wmInputGrabKeys(state);
-	wmEwmhPublishWorkarea(state);
-	wmClientReclampMonitors(state);
-	wmCompHandleResizeScreen(state);
 	wmClientRerenderAll(state);
 	wmCompReloadConfig(state);
 	XFlush(state->display);
@@ -336,6 +375,12 @@ static void dispatchEvent(WmState *state, XEvent *ev)
 	if (ev->type == ConfigureNotify && !ev->xconfigure.send_event && ev->xconfigure.window == state->root)
 	{
 		handleScreenLayoutChanged(state, ev);
+		return;
+	}
+
+	if (ev->type == PropertyNotify && ev->xproperty.window == state->root && ev->xproperty.atom == state->atoms.gelliumThemeSerial)
+	{
+		gReloadConfigFlag = 1;
 		return;
 	}
 
@@ -455,7 +500,41 @@ static void dispatchEvent(WmState *state, XEvent *ev)
 
 static bool tickRibbonAnimations(WmState *state, double dt)
 {
+	static double gLastThemeRerenderSec = 0.0;
 	bool anyActive = false;
+	if (state->themeAnimProgress < 1.0)
+	{
+		bool finished = false;
+		if (state->config.reducedMotion)
+		{
+			state->themeAnimProgress = 1.0;
+			state->tokens = state->themeTarget;
+			finished = true;
+		}
+		else
+		{
+			state->themeAnimProgress += dt / 0.28;
+			if (state->themeAnimProgress >= 1.0)
+			{
+				state->themeAnimProgress = 1.0;
+				state->tokens = state->themeTarget;
+				finished = true;
+			}
+			else
+			{
+				double inv = 1.0 - state->themeAnimProgress;
+				double eased = 1.0 - inv * inv * inv;
+				veilTokensLerp(&state->themeFrom, &state->themeTarget, eased, &state->tokens);
+			}
+		}
+		double nowSec = wmNowSec();
+		if (finished || nowSec - gLastThemeRerenderSec >= 0.05)
+		{
+			gLastThemeRerenderSec = nowSec;
+			wmClientRerenderAll(state);
+		}
+		anyActive = (state->themeAnimProgress < 1.0);
+	}
 	for (int i = 0; i < state->clientCount; i++)
 	{
 		WmClient *c = &state->clients[i];
@@ -482,10 +561,13 @@ static bool tickRibbonAnimations(WmState *state, double dt)
 int main(int argc, char **argv)
 {
 	(void)argc;
+	XInitThreads();
 	WmState state;
 	memset(&state, 0, sizeof(state));
 	state.running = true;
 	state.dragPreviewMon = -1;
+	state.themeAnimProgress = 1.0;
+	veilWatchdogBeat("wm", "init");
 	resolveExecutablePath(state.executablePath, (int)sizeof(state.executablePath), argv[0]);
 
 	initSignalPipe();
@@ -499,7 +581,7 @@ int main(int argc, char **argv)
 	if (!state.display)
 	{
 		fprintf(stderr, "gellium-wm: failed to open X display\n");
-		return 1;
+		return 42;
 	}
 
 	state.screen = DefaultScreen(state.display);
@@ -548,8 +630,17 @@ int main(int argc, char **argv)
 
 	veilConfigInitDefaults(&state.config);
 	veilConfigLoad(&state.config);
+	const char *forceSw = getenv("GELLIUM_FORCE_SOFTWARE");
+	if (forceSw != NULL && strcmp(forceSw, "1") == 0)
+	{
+		state.config.renderMode = VEIL_RENDER_SOFTWARE;
+	}
 	veilTokensResolve(&state.config, &state.tokens);
-	state.renderer = veilRendererCreate(state.display, state.screen, state.config.renderMode);
+	state.themeFrom = state.tokens;
+	state.themeTarget = state.tokens;
+	state.themeAnimProgress = 1.0;
+	veilWatchdogBeat("wm", "init");
+	state.renderer = veilRendererCreate(state.display, state.screen, VEIL_RENDER_SOFTWARE);
 
 	refreshMonitors(&state);
 	wmFrameInitCursors(&state);
@@ -570,6 +661,7 @@ int main(int argc, char **argv)
 			handleReloadConfig(&state);
 		}
 
+		veilWatchdogBeat("wm", "events");
 		while (XPending(state.display) > 0)
 		{
 			XEvent ev;
@@ -585,8 +677,10 @@ int main(int argc, char **argv)
 		if (ribbonDt < 0.001) { ribbonDt = 0.001; }
 		if (ribbonDt > 0.05) { ribbonDt = 0.05; }
 		bool ribbonAnimating = tickRibbonAnimations(&state, ribbonDt);
+		veilWatchdogBeat("wm", "comp_render");
 		wmCompTickAndRender(&state, wmNowSec());
 		XFlush(state.display);
+		veilWatchdogBeat("wm", "idle");
 
 		if (gStopFlag || gRestartFlag || gReloadConfigFlag || XEventsQueued(state.display, QueuedAfterReading) > 0)
 		{

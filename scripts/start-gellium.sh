@@ -60,11 +60,16 @@ fi
 
 WM_PID=""
 SHELL_PID=""
+WATCHDOG_PID=""
 POLKIT_PID=""
 AUDIO_PIDS=""
 
 cleanup()
 {
+	if [ -n "${WATCHDOG_PID}" ]; then
+		kill "${WATCHDOG_PID}" 2>/dev/null || true
+	fi
+
 	if [ -n "${SHELL_PID}" ]; then
 		kill "${SHELL_PID}" 2>/dev/null || true
 	fi
@@ -183,17 +188,27 @@ for AGENT in ${POLKIT_CANDIDATES}; do
 	fi
 done
 
-gellium-wm &
-WM_PID=$!
-export GELLIUM_WM_PID="${WM_PID}"
-export GELLIUM_SESSION_INIT_DONE=1
-sleep 0.35
+if command -v gellium-watchdog >/dev/null 2>&1; then
+	gellium-watchdog &
+	WATCHDOG_PID=$!
+	if [ -x "${CONFIG_DIR}/autostart.sh" ]; then
+		sleep 0.5
+		"${CONFIG_DIR}/autostart.sh" &
+	fi
+	wait "${WATCHDOG_PID}"
+else
+	gellium-wm &
+	WM_PID=$!
+	export GELLIUM_WM_PID="${WM_PID}"
+	export GELLIUM_SESSION_INIT_DONE=1
+	sleep 0.35
 
-gellium-shell &
-SHELL_PID=$!
+	gellium-shell &
+	SHELL_PID=$!
 
-if [ -x "${CONFIG_DIR}/autostart.sh" ]; then
-	"${CONFIG_DIR}/autostart.sh" &
+	if [ -x "${CONFIG_DIR}/autostart.sh" ]; then
+		"${CONFIG_DIR}/autostart.sh" &
+	fi
+
+	wait "${WM_PID}"
 fi
-
-wait "${WM_PID}"

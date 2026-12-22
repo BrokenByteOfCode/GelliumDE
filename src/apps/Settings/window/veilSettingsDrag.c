@@ -24,8 +24,16 @@ static VeilSpring *springForDrag(SettingsDrag kind)
 			return &r->anim.dockAllMonitors;
 		case DRAG_SEG_WALLPAPER_FIT:
 			return &r->anim.wallpaperFit;
+		case DRAG_SEG_NOTIFY_POS:
+			return &r->anim.notifyPosition;
 		case DRAG_TOGGLE_REDUCED:
 			return &r->anim.reducedMotion;
+		case DRAG_TOGGLE_SHADOWS:
+			return &r->anim.windowShadows;
+		case DRAG_TOGGLE_BLUR:
+			return &r->anim.windowBlur;
+		case DRAG_TOGGLE_PERF_OVERLAY:
+			return &r->anim.perfOverlay;
 		case DRAG_TOGGLE_DOCK_MAG:
 			return &r->anim.dockMagnify;
 		case DRAG_TOGGLE_DOCK_SUPER_NUMBERS:
@@ -45,6 +53,10 @@ static int segCountForDrag(SettingsDrag kind)
 	{
 		return 5;
 	}
+	if (kind == DRAG_SEG_NOTIFY_POS)
+	{
+		return 4;
+	}
 	if (kind == DRAG_SEG_RENDERER || kind == DRAG_SEG_DOCK_VIS || kind == DRAG_SEG_DOCK_PLACE)
 	{
 		return 3;
@@ -58,7 +70,14 @@ static int segCountForDrag(SettingsDrag kind)
 
 static bool isToggleDrag(SettingsDrag kind)
 {
-	return kind == DRAG_TOGGLE_REDUCED || kind == DRAG_TOGGLE_DOCK_MAG || kind == DRAG_TOGGLE_DOCK_SUPER_NUMBERS || kind == DRAG_TOGGLE_SW_MIN || kind == DRAG_TOGGLE_SNAP_ROUND;
+	return kind == DRAG_TOGGLE_REDUCED ||
+		kind == DRAG_TOGGLE_SHADOWS ||
+		kind == DRAG_TOGGLE_BLUR ||
+		kind == DRAG_TOGGLE_PERF_OVERLAY ||
+		kind == DRAG_TOGGLE_DOCK_MAG ||
+		kind == DRAG_TOGGLE_DOCK_SUPER_NUMBERS ||
+		kind == DRAG_TOGGLE_SW_MIN ||
+		kind == DRAG_TOGGLE_SNAP_ROUND;
 }
 
 void veilSettingsBeginControlDrag(SettingsDrag kind, double mx)
@@ -90,6 +109,9 @@ void veilSettingsSyncAnimImmediate(const VeilState *state)
 	veilSpringInit(&r->anim.sidebarTab, (double)r->tab, 440.0, 44.0);
 	veilSpringInit(&r->anim.themeMode, state->config.themeMode == VEIL_THEME_LIGHT ? 1.0 : 0.0, 460.0, 28.0);
 	veilSpringInit(&r->anim.reducedMotion, state->config.reducedMotion ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&r->anim.windowShadows, state->config.windowShadows ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&r->anim.windowBlur, state->config.windowBlur ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&r->anim.perfOverlay, state->config.perfOverlay ? 1.0 : 0.0, 520.0, 29.0);
 	veilSpringInit(&r->anim.renderMode, (double)state->config.renderMode, 460.0, 28.0);
 	veilSpringInit(&r->anim.dockMagnify, state->config.dockMagnify ? 1.0 : 0.0, 520.0, 29.0);
 	veilSpringInit(&r->anim.dockSuperNumbers, state->config.dockSuperNumbers ? 1.0 : 0.0, 520.0, 29.0);
@@ -99,6 +121,7 @@ void veilSettingsSyncAnimImmediate(const VeilState *state)
 	veilSpringInit(&r->anim.switcherShowMinimized, state->config.switcherShowMinimized ? 1.0 : 0.0, 520.0, 29.0);
 	veilSpringInit(&r->anim.dockAllMonitors, state->config.dockAllMonitors ? 0.0 : 1.0, 460.0, 28.0);
 	veilSpringInit(&r->anim.snapRoundedCorners, state->config.snapRoundedCorners ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&r->anim.notifyPosition, (double)state->config.notifyPosition, 460.0, 28.0);
 	veilSpringInit(&r->anim.wallpaperFit, (double)state->config.wallpaperFit, 460.0, 28.0);
 	veilSpringInit(&r->anim.mobileNavSlide, r->mobileShowNav ? 1.0 : 0.0, 460.0, 44.0);
 	veilSpringInit(&r->anim.segPress, 0.0, 620.0, 36.0);
@@ -111,6 +134,9 @@ bool veilSettingsUpdateSprings(const VeilState *state, double dt)
 	r->anim.sidebarTab.target = (double)r->tab;
 	r->anim.themeMode.target = state->config.themeMode == VEIL_THEME_LIGHT ? 1.0 : 0.0;
 	r->anim.reducedMotion.target = state->config.reducedMotion ? 1.0 : 0.0;
+	r->anim.windowShadows.target = state->config.windowShadows ? 1.0 : 0.0;
+	r->anim.windowBlur.target = state->config.windowBlur ? 1.0 : 0.0;
+	r->anim.perfOverlay.target = state->config.perfOverlay ? 1.0 : 0.0;
 	r->anim.renderMode.target = (double)state->config.renderMode;
 	r->anim.dockMagnify.target = state->config.dockMagnify ? 1.0 : 0.0;
 	r->anim.dockSuperNumbers.target = state->config.dockSuperNumbers ? 1.0 : 0.0;
@@ -120,6 +146,7 @@ bool veilSettingsUpdateSprings(const VeilState *state, double dt)
 	r->anim.switcherShowMinimized.target = state->config.switcherShowMinimized ? 1.0 : 0.0;
 	r->anim.dockAllMonitors.target = state->config.dockAllMonitors ? 0.0 : 1.0;
 	r->anim.snapRoundedCorners.target = state->config.snapRoundedCorners ? 1.0 : 0.0;
+	r->anim.notifyPosition.target = (double)state->config.notifyPosition;
 	r->anim.wallpaperFit.target = (double)state->config.wallpaperFit;
 	r->anim.mobileNavSlide.target = r->mobileShowNav ? 1.0 : 0.0;
 	r->anim.segPress.target = segCountForDrag(r->drag) > 1 ? 1.0 : 0.0;
@@ -145,6 +172,22 @@ bool veilSettingsUpdateSprings(const VeilState *state, double dt)
 	if (r->drag != DRAG_TOGGLE_REDUCED)
 	{
 		active |= veilSpringStep(&r->anim.reducedMotion, dt, reduced);
+	}
+	if (r->drag != DRAG_TOGGLE_SHADOWS)
+	{
+		active |= veilSpringStep(&r->anim.windowShadows, dt, reduced);
+	}
+	if (r->drag != DRAG_TOGGLE_BLUR)
+	{
+		active |= veilSpringStep(&r->anim.windowBlur, dt, reduced);
+	}
+	if (r->drag != DRAG_TOGGLE_PERF_OVERLAY)
+	{
+		active |= veilSpringStep(&r->anim.perfOverlay, dt, reduced);
+	}
+	if (r->drag != DRAG_SEG_NOTIFY_POS)
+	{
+		active |= veilSpringStep(&r->anim.notifyPosition, dt, reduced);
 	}
 	if (r->drag != DRAG_SEG_RENDERER)
 	{
@@ -189,37 +232,104 @@ bool veilSettingsUpdateSprings(const VeilState *state, double dt)
 	return active;
 }
 
+static double gLastLiveSyncSec = 0.0;
+
+static void maybeLiveSync(VeilState *state, const char *ctx, const char *ipcCmd, double minIntervalSec)
+{
+	double now = veilAnimNowSec();
+	if (now - gLastLiveSyncSec < minIntervalSec)
+	{
+		return;
+	}
+	gLastLiveSyncSec = now;
+	veilSettingsSaveConfig(state, ctx);
+	if (ipcCmd != NULL && ipcCmd[0] != '\0')
+	{
+		veilSettingsSendIpc(ipcCmd);
+	}
+}
+
 void veilSettingsApplyDrag(VeilState *state, double mx)
 {
 	VeilSettingsRuntime *r = veilSettingsRuntime();
 	double cx = 0.0;
 	double cw = 0.0;
 	veilSettingsComputeContentArea(&cx, &cw);
-	double f = veilUiSliderFractionFromX(cx, cw, mx);
+	double sliderX = cx + 16.0;
+	double sliderW = cw - 32.0;
+	double f = veilUiSliderFractionFromX(sliderX, sliderW, mx);
 
 	if (r->drag == DRAG_OPACITY)
 	{
 		state->config.glassOpacity = 0.45 + f * (0.98 - 0.45);
-		veilTokensResolve(&state->config, &state->tokens);
+		veilSettingsAnimateTokensTo(state, true);
+		maybeLiveSync(state, "opacity live", "sync-config", 0.040);
 		state->needsRedraw = true;
 		veilSettingsRender(state);
+		return;
+	}
+	if (r->drag == DRAG_CORNER_RADIUS)
+	{
+		int nextRad = (int)(f * 20.0 + 0.5);
+		if (nextRad != state->config.windowCornerRadius)
+		{
+			state->config.windowCornerRadius = nextRad;
+			veilSettingsAnimateTokensTo(state, true);
+			maybeLiveSync(state, "corner radius live", "sync-theme", 0.033);
+			state->needsRedraw = true;
+			veilSettingsRender(state);
+		}
+		return;
+	}
+	if (r->drag == DRAG_SNAP_GAP)
+	{
+		int nextGap = (int)(f * 20.0 + 0.5);
+		if (nextGap != state->config.snapGap)
+		{
+			state->config.snapGap = nextGap;
+			maybeLiveSync(state, "snap gap live", "sync-theme", 0.040);
+			state->needsRedraw = true;
+			veilSettingsRender(state);
+		}
+		return;
+	}
+	if (r->drag == DRAG_NOTIFY_TIMEOUT)
+	{
+		int nextTimeout = 2 + (int)(f * 13.0 + 0.5);
+		if (nextTimeout != state->config.notifyTimeoutSec)
+		{
+			state->config.notifyTimeoutSec = nextTimeout;
+			maybeLiveSync(state, "notify timeout live", "sync-config", 0.050);
+			veilSettingsRender(state);
+		}
 		return;
 	}
 	if (r->drag == DRAG_MAG_SCALE)
 	{
 		state->config.dockMagnifyScale = 1.0 + f * 0.75;
+		maybeLiveSync(state, "dock mag live", "sync-dock", 0.033);
 		veilSettingsRender(state);
 		return;
 	}
 	if (r->drag == DRAG_ICON_SIZE)
 	{
-		state->config.dockIconSize = 34 + (int)(f * 30.0 + 0.5);
-		veilSettingsRender(state);
+		int nextSz = 34 + (int)(f * 30.0 + 0.5);
+		if (nextSz != state->config.dockIconSize)
+		{
+			state->config.dockIconSize = nextSz;
+			maybeLiveSync(state, "dock icon size live", "sync-dock", 0.033);
+			veilSettingsRender(state);
+		}
 		return;
 	}
 	if (r->drag == DRAG_BAR_HEIGHT)
 	{
+		int prevH = state->config.barHeight;
 		veilSettingsDisplaysApplyBarHeightDrag(state, cx, cw, (double)r->winH, mx);
+		if (state->config.barHeight != prevH)
+		{
+			maybeLiveSync(state, "bar height live", "sync-topbar", 0.030);
+		}
 		veilSettingsRender(state);
 		return;
 	}
@@ -276,7 +386,7 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 	r->drag = DRAG_NONE;
 	r->dragMoved = false;
 
-	if (kind == DRAG_OPACITY || kind == DRAG_MAG_SCALE || kind == DRAG_ICON_SIZE || kind == DRAG_BAR_HEIGHT || kind == DRAG_BRIGHTNESS)
+	if (kind == DRAG_OPACITY || kind == DRAG_CORNER_RADIUS || kind == DRAG_SNAP_GAP || kind == DRAG_NOTIFY_TIMEOUT || kind == DRAG_MAG_SCALE || kind == DRAG_ICON_SIZE || kind == DRAG_BAR_HEIGHT || kind == DRAG_BRIGHTNESS)
 	{
 		veilSettingsSaveConfig(state, "slider drag");
 		if (kind == DRAG_MAG_SCALE || kind == DRAG_ICON_SIZE)
@@ -286,6 +396,10 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 		else if (kind == DRAG_BAR_HEIGHT)
 		{
 			state->needsTopBarRebuild = true;
+		}
+		else if (kind == DRAG_CORNER_RADIUS || kind == DRAG_SNAP_GAP)
+		{
+			state->needsThemeApply = true;
 		}
 		return;
 	}
@@ -311,6 +425,38 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 				state->config.reducedMotion = next;
 				veilConfigSave(&state->config);
 				state->needsThemeApply = true;
+				state->needsRedraw = true;
+			}
+		}
+		else if (kind == DRAG_TOGGLE_SHADOWS)
+		{
+			bool next = moved ? (sp->value >= 0.5) : !state->config.windowShadows;
+			if (next != state->config.windowShadows)
+			{
+				state->config.windowShadows = next;
+				veilSettingsSaveConfig(state, "window shadows");
+				state->needsThemeApply = true;
+				state->needsRedraw = true;
+			}
+		}
+		else if (kind == DRAG_TOGGLE_BLUR)
+		{
+			bool next = moved ? (sp->value >= 0.5) : !state->config.windowBlur;
+			if (next != state->config.windowBlur)
+			{
+				state->config.windowBlur = next;
+				veilSettingsSaveConfig(state, "window blur");
+				state->needsThemeApply = true;
+				state->needsRedraw = true;
+			}
+		}
+		else if (kind == DRAG_TOGGLE_PERF_OVERLAY)
+		{
+			bool next = moved ? (sp->value >= 0.5) : !state->config.perfOverlay;
+			if (next != state->config.perfOverlay)
+			{
+				state->config.perfOverlay = next;
+				veilSettingsSaveConfig(state, "perf overlay");
 				state->needsRedraw = true;
 			}
 		}
@@ -372,7 +518,7 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 				if (next != state->config.themeMode)
 				{
 					state->config.themeMode = next;
-					veilTokensResolve(&state->config, &state->tokens);
+					veilSettingsAnimateTokensTo(state, state->config.reducedMotion);
 					veilConfigSave(&state->config);
 					state->needsThemeApply = true;
 					state->needsRedraw = true;
@@ -426,6 +572,15 @@ void veilSettingsFinishDrag(VeilState *state, double mx)
 				{
 					state->config.dockAllMonitors = next;
 					veilConfigSave(&state->config);
+					state->needsRedraw = true;
+				}
+			}
+			else if (kind == DRAG_SEG_NOTIFY_POS)
+			{
+				if ((VeilNotifyPosition)idx != state->config.notifyPosition)
+				{
+					state->config.notifyPosition = (VeilNotifyPosition)idx;
+					veilSettingsSaveConfig(state, "notify position");
 					state->needsRedraw = true;
 				}
 			}

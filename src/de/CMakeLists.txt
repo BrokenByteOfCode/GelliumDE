@@ -11,6 +11,7 @@ add_library(gellium_de_services STATIC
 	services/system/veilAudioMixerParse.c
 	services/wallpaper/veilWallpaper.c
 	services/wallpaper/veilWallpaperRender.c
+	services/wallpaper/veilWallpaperWorker.c
 	services/theme/veilKeysSync.c
 )
 target_compile_definitions(gellium_de_services PUBLIC

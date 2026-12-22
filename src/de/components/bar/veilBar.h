@@ -16,6 +16,7 @@ typedef struct
 
 void veilBarInit(VeilState *state, VeilBarCallbacks callbacks);
 void veilBarRebuild(VeilState *state);
+void veilBarResizeOrUpdate(VeilState *state);
 void veilBarHideForBoot(VeilState *state);
 void veilBarPlayEntrance(VeilState *state);
 bool veilBarUpdate(VeilState *state, double dt);

@@ -89,6 +89,7 @@ void wmEwmhInit(WmState *state)
 	WmAtoms *a = &state->atoms;
 
 	a->wmProtocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
+	a->gelliumThemeSerial = XInternAtom(dpy, "_GELLIUM_THEME_SERIAL", False);
 	a->wmDeleteWindow = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	a->wmTakeFocus = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	a->wmState = XInternAtom(dpy, "WM_STATE", False);

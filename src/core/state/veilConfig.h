@@ -104,6 +104,14 @@ typedef enum
 	VEIL_WALLPAPER_FIT_TILE = 4
 } VeilWallpaperFit;
 
+typedef enum
+{
+	VEIL_NOTIFY_TOP_RIGHT = 0,
+	VEIL_NOTIFY_TOP_LEFT = 1,
+	VEIL_NOTIFY_BOTTOM_RIGHT = 2,
+	VEIL_NOTIFY_BOTTOM_LEFT = 3
+} VeilNotifyPosition;
+
 typedef struct
 {
 	VeilThemeMode themeMode;
@@ -123,6 +131,16 @@ typedef struct
 	bool switcherAllMonitors;
 	bool switcherShowMinimized;
 	bool snapRoundedCorners;
+	int snapGap;
+	int windowCornerRadius;
+	bool windowShadows;
+	bool windowBlur;
+	bool clock24Hour;
+	bool clockShowSeconds;
+	bool barShowDate;
+	bool barShowActiveApp;
+	VeilNotifyPosition notifyPosition;
+	int notifyTimeoutSec;
 	bool reducedMotion;
 	bool perfOverlay;
 	VeilRenderMode renderMode;

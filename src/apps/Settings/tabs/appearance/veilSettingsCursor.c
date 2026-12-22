@@ -14,27 +14,11 @@ VeilCursorKind veilSettingsTabsCursorAt(const VeilState *state, int tab, double 
 
 	if (tab == TAB_APPEARANCE)
 	{
-		if ((my >= 118.0 && my <= 156.0) ||
-			(my >= 198.0 && my <= 236.0) ||
-			(my >= 242.0 && my <= 280.0) ||
-			(my >= 312.0 && my <= 346.0) ||
-			(my >= 360.0 && my <= 418.0) ||
-			(my >= 452.0 && my <= 488.0) ||
-			(my >= 502.0 && my <= 556.0))
-		{
-			return VEIL_CURSOR_HAND;
-		}
+		return veilSettingsAppearanceCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 	else if (tab == TAB_DOCK)
 	{
-		if ((my >= 94.0 && my <= 150.0) ||
-			(my >= 188.0 && my <= 220.0) ||
-			(my >= 256.0 && my <= 288.0) ||
-			(my >= 326.0 && my <= 364.0) ||
-			(my >= 408.0 && my <= 446.0))
-		{
-			return VEIL_CURSOR_HAND;
-		}
+		return veilSettingsDockCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 	else if (tab == TAB_WALLPAPER)
 	{
@@ -104,10 +88,7 @@ VeilCursorKind veilSettingsTabsCursorAt(const VeilState *state, int tab, double 
 	}
 	else if (tab == TAB_WINDOWS)
 	{
-		if ((my >= 114.0 && my <= 150.0) || (my >= 168.0 && my <= 220.0) || (my >= 262.0 && my <= 298.0) || (my >= 316.0 && my <= 370.0))
-		{
-			return VEIL_CURSOR_HAND;
-		}
+		return veilSettingsWindowsCursorAt(state, cx, cw, mx, my, veilSettingsRuntime()->pageScroll.position);
 	}
 
 	return VEIL_CURSOR_DEFAULT;

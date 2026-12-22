@@ -69,7 +69,7 @@ static void syncShellChanges(VeilState *state)
 	{
 		state->needsThemeApply = false;
 		state->needsRedraw = false;
-		veilTokensResolve(&state->config, &state->tokens);
+		veilX11BroadcastThemeChange(state->display, state->root);
 		veilIpcSend("sync-theme");
 		renderLocal = true;
 	}
@@ -121,6 +121,7 @@ static void dispatchSettingsEvent(VeilState *state, const XEvent *ev, void *user
 
 int main(int argc, char **argv)
 {
+	XInitThreads();
 	struct sigaction sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = handleSignal;

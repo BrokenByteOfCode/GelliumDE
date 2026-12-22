@@ -12,8 +12,8 @@
 #define DISP_CARD_Y 180.0
 #define DISP_CARD_H 228.0
 #define DISP_BAR_Y 420.0
-#define DISP_BAR_H 146.0
-#define DISP_TOTAL_H 572.0
+#define DISP_BAR_H 336.0
+#define DISP_TOTAL_H 768.0
 #define DISP_DD_H 34.0
 #define DISP_DD_ITEM_H 28.0
 #define DISP_DD_MAX_VISIBLE 8

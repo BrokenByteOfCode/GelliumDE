@@ -41,6 +41,7 @@ typedef struct
 } VeilTokens;
 
 void veilTokensResolve(const VeilConfig *config, VeilTokens *tokens);
+void veilTokensLerp(const VeilTokens *from, const VeilTokens *to, double t, VeilTokens *out);
 VeilColor veilTokensAccentColor(VeilAccentId accentId);
 const char *veilTokensAccentLabel(VeilAccentId accentId);
 

@@ -1,70 +1,24 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/theme/veilThemeSync.h"
+#include "services/x11/veilX11.h"
+#include "utils/veilExec.h"
 
 #include <X11/Xatom.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-static void signalEnvPid(const char *envName, int sig)
-{
-	const char *val = getenv(envName);
-	if (val == NULL || val[0] == '\0')
-	{
-		return;
-	}
-
-	pid_t pid = (pid_t)atoi(val);
-	if (pid > 1)
-	{
-		kill(pid, sig);
-	}
-}
 
 static int gLastThemeMode = -1;
 static int gLastAccentId = -1;
 static int gLastReducedMotion = -1;
 static int gLastRenderMode = -1;
-
-static bool runThemeCommand(char *const argv[], bool discardOutput)
-{
-	pid_t child = fork();
-	if (child < 0)
-	{
-		return false;
-	}
-	if (child == 0)
-	{
-		if (discardOutput)
-		{
-			int nullFd = open("/dev/null", O_WRONLY);
-			if (nullFd >= 0)
-			{
-				dup2(nullFd, STDOUT_FILENO);
-				dup2(nullFd, STDERR_FILENO);
-				close(nullFd);
-			}
-		}
-		execvp(argv[0], argv);
-		_exit(127);
-	}
-
-	int childStatus = 0;
-	while (waitpid(child, &childStatus, 0) < 0)
-	{
-		if (errno != EINTR)
-		{
-			return false;
-		}
-	}
-	return WIFEXITED(childStatus) && WEXITSTATUS(childStatus) == 0;
-}
+static int gLastDpi = -1;
+static int gLastCornerRadius = -1;
+static int gLastWindowShadows = -1;
+static int gLastWindowBlur = -1;
+static int gLastSnapRounded = -1;
+static int gLastSnapGap = -1;
 
 static const char *gtkAccentValue(VeilAccentId accentId)
 {
@@ -105,57 +59,36 @@ static void syncGtkAppearance(const VeilState *state)
 		(int)(accent.g * 255.0 + 0.5),
 		(int)(accent.b * 255.0 + 0.5)
 	);
-	char *getGtkColorSchemeArgv[] = { "gsettings", "get", "org.gnome.desktop.interface", "gtk-color-scheme", NULL };
-	if (runThemeCommand(getGtkColorSchemeArgv, true))
-	{
-		char *setGtkColorSchemeArgv[] = {
-			"gsettings",
-			"set",
-			"org.gnome.desktop.interface",
-			"gtk-color-scheme",
-			gtkColorScheme,
-			NULL
-		};
-		if (!runThemeCommand(setGtkColorSchemeArgv, false))
-		{
-			fprintf(stderr, "gellium-shell: failed to update GTK selected colors\n");
-		}
-	}
+	char *setGtkColorSchemeArgv[] = {
+		"gsettings",
+		"set",
+		"org.gnome.desktop.interface",
+		"gtk-color-scheme",
+		gtkColorScheme,
+		NULL
+	};
+	veilExecSpawnArgv(setGtkColorSchemeArgv);
 
-	char *getAccentArgv[] = { "gsettings", "get", "org.gnome.desktop.interface", "accent-color", NULL };
-	if (runThemeCommand(getAccentArgv, true))
-	{
-		char *setAccentArgv[] = {
-			"gsettings",
-			"set",
-			"org.gnome.desktop.interface",
-			"accent-color",
-			(char *)gtkAccentValue(state->config.accentId),
-			NULL
-		};
-		if (!runThemeCommand(setAccentArgv, false))
-		{
-			fprintf(stderr, "gellium-shell: failed to update GTK system accent\n");
-		}
-	}
+	char *setAccentArgv[] = {
+		"gsettings",
+		"set",
+		"org.gnome.desktop.interface",
+		"accent-color",
+		(char *)gtkAccentValue(state->config.accentId),
+		NULL
+	};
+	veilExecSpawnArgv(setAccentArgv);
 
-	char *getSchemeArgv[] = { "gsettings", "get", "org.gnome.desktop.interface", "color-scheme", NULL };
-	if (runThemeCommand(getSchemeArgv, true))
-	{
-		char *scheme = state->config.themeMode == VEIL_THEME_LIGHT ? "'prefer-light'" : "'prefer-dark'";
-		char *setSchemeArgv[] = {
-			"gsettings",
-			"set",
-			"org.gnome.desktop.interface",
-			"color-scheme",
-			scheme,
-			NULL
-		};
-		if (!runThemeCommand(setSchemeArgv, false))
-		{
-			fprintf(stderr, "gellium-shell: failed to update GTK system color scheme\n");
-		}
-	}
+	char *scheme = state->config.themeMode == VEIL_THEME_LIGHT ? "'prefer-light'" : "'prefer-dark'";
+	char *setSchemeArgv[] = {
+		"gsettings",
+		"set",
+		"org.gnome.desktop.interface",
+		"color-scheme",
+		scheme,
+		NULL
+	};
+	veilExecSpawnArgv(setSchemeArgv);
 }
 
 static void syncX11Dpi(const VeilState *state)
@@ -166,6 +99,11 @@ static void syncX11Dpi(const VeilState *state)
 	{
 		dpi = 96;
 	}
+	if (dpi == gLastDpi)
+	{
+		return;
+	}
+	gLastDpi = dpi;
 
 	char dpiStr[16];
 	snprintf(dpiStr, sizeof(dpiStr), "%d", dpi);
@@ -235,23 +173,40 @@ void veilThemeSyncApply(const VeilState *state)
 	int curAccent = (int)state->config.accentId;
 	int curReduced = state->config.reducedMotion ? 1 : 0;
 	int curRender = (int)state->config.renderMode;
+	int curCorner = state->config.windowCornerRadius;
+	int curShadows = state->config.windowShadows ? 1 : 0;
+	int curBlur = state->config.windowBlur ? 1 : 0;
+	int curSnapRound = state->config.snapRoundedCorners ? 1 : 0;
+	int curSnapGap = state->config.snapGap;
 	bool initial = (gLastThemeMode == -1);
 
 	bool visualChanged = (curTheme != gLastThemeMode || curAccent != gLastAccentId || curRender != gLastRenderMode);
 	bool motionChanged = (curReduced != gLastReducedMotion);
+	bool compChanged = (
+		curCorner != gLastCornerRadius ||
+		curShadows != gLastWindowShadows ||
+		curBlur != gLastWindowBlur ||
+		curSnapRound != gLastSnapRounded ||
+		curSnapGap != gLastSnapGap
+	);
 
 	gLastThemeMode = curTheme;
 	gLastAccentId = curAccent;
 	gLastRenderMode = curRender;
 	gLastReducedMotion = curReduced;
+	gLastCornerRadius = curCorner;
+	gLastWindowShadows = curShadows;
+	gLastWindowBlur = curBlur;
+	gLastSnapRounded = curSnapRound;
+	gLastSnapGap = curSnapGap;
 
 	if (visualChanged)
 	{
 		syncSystemAppearance(state);
 	}
 
-	if (!initial && (visualChanged || motionChanged))
+	if (!initial && (visualChanged || motionChanged || compChanged))
 	{
-		signalEnvPid("GELLIUM_WM_PID", SIGUSR2);
+		veilX11BroadcastThemeChange(state->display, state->root);
 	}
 }

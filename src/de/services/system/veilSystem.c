@@ -45,7 +45,20 @@ void veilSystemRefreshClock(VeilState *state)
 		return;
 	}
 
-	strftime(state->metrics.clockText, sizeof(state->metrics.clockText), "%H:%M", &local);
+	const char *fmt = "%H:%M";
+	if (state->config.clock24Hour && state->config.clockShowSeconds)
+	{
+		fmt = "%H:%M:%S";
+	}
+	else if (!state->config.clock24Hour && state->config.clockShowSeconds)
+	{
+		fmt = "%I:%M:%S %p";
+	}
+	else if (!state->config.clock24Hour)
+	{
+		fmt = "%I:%M %p";
+	}
+	strftime(state->metrics.clockText, sizeof(state->metrics.clockText), fmt, &local);
 	strftime(state->metrics.dateText, sizeof(state->metrics.dateText), "%a %b %d", &local);
 }
 

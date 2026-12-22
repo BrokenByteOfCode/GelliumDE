@@ -175,7 +175,14 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 					}
 					w->damage = XDamageCreate(comp->display, w->win, XDamageReportBoundingBox);
 					wmCompClassifyWindowRules(state, comp, w);
-					if (w->overrideRedirect && !w->isDock && !w->isLocator && !w->rules.isDesktop)
+					if (w->rules.isDesktop)
+					{
+						wmCompRestackWindow(comp, w->win, None);
+						XLowerWindow(comp->display, w->win);
+						idx = wmCompFindWindowIndex(comp, w->win);
+						w = &comp->windows[idx];
+					}
+					else if (w->overrideRedirect && !w->isDock && !w->isLocator)
 					{
 						wmCompRaiseWindowToTop(comp, w->win);
 						XRaiseWindow(comp->display, w->win);
@@ -245,7 +252,7 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 					w->pixmapRetries = 0;
 				}
 				wmCompMarkWindowDirty(comp, w);
-				if (w->overrideRedirect && w->mapped)
+				if (w->overrideRedirect)
 				{
 					if (ev->xconfigure.above == None)
 					{
@@ -254,7 +261,7 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 							wmCompRestackWindow(comp, ev->xconfigure.window, None);
 						}
 					}
-					else
+					else if (w->mapped)
 					{
 						int aboveIdx = wmCompFindWindowIndex(comp, ev->xconfigure.above);
 						if (aboveIdx >= 0 && comp->windows[aboveIdx].overrideRedirect)

@@ -1,5 +1,6 @@
 #include "veilSettingsDisplays.h"
 #include "veilSettingsDisplaysInternal.h"
+#include "veilSettingsUiHelpers.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -294,6 +295,13 @@ static void renderTopBarCard(VeilCanvas *c, const VeilState *state, double cx, d
 	double bw = veilDrawMeasureText(c, t->fontFamily, 12.0, true, bhStr);
 	veilDrawText(c, t->fontFamily, 12.0, true, t->textPrimary, ix + iw - bw, cy + 109.0, bhStr);
 	veilDrawSlider(c, t, ix, cy + 116.0, iw, 22.0, (double)(state->config.barHeight - 26) / 18.0);
+
+	double ry = cy + 146.0;
+	veilUiDrawDivider(c, t, ix, ry, iw);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 2.0, cw, 44.0, "24-Hour Clock", NULL, state->config.clock24Hour ? 1.0 : 0.0, 0.0, false, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 48.0, cw, 44.0, "Show Seconds", NULL, state->config.clockShowSeconds ? 1.0 : 0.0, 0.0, false, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 94.0, cw, 44.0, "Show Date", NULL, state->config.barShowDate ? 1.0 : 0.0, 0.0, false, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 140.0, cw, 44.0, "Show Active App Title", NULL, state->config.barShowActiveApp ? 1.0 : 0.0, 0.0, false, false);
 }
 
 void veilSettingsDisplaysRender(VeilCanvas *c, VeilState *state, double cx, double cw, double winH)

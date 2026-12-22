@@ -178,7 +178,7 @@ void wmClientSnap(WmState *state, WmClient *client, WmSnapZone zone)
 	int monIdx = wmClientMonitorIndex(state, client);
 	WmRect work = wmEwmhWorkAreaForMonitor(state, monIdx);
 	WmRect target;
-	if (wmLayoutComputeSnapRect(work, zone, state->config.snapRoundedCorners ? 6 : 0, &target))
+	if (wmLayoutComputeSnapRect(work, zone, state->config.snapRoundedCorners ? state->config.snapGap : 0, &target))
 	{
 		wmCompNotifyGeometryAnimate(state, client->frame != None ? client->frame : client->client);
 		wmClientSetRect(state, client, target, true);
@@ -288,7 +288,7 @@ void wmClientRerenderAll(WmState *state)
 	for (int i = 0; i < state->clientCount; i++)
 	{
 		WmClient *c = &state->clients[i];
-		if (c->frame != None && c->decorated && !c->fullscreen)
+		if (c->frame != None && c->decorated && !c->fullscreen && !c->minimized)
 		{
 			wmFrameRender(state, c);
 		}

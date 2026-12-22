@@ -177,6 +177,63 @@ void veilBarRebuild(VeilState *state)
 	XSync(state->display, False);
 }
 
+void veilBarResizeOrUpdate(VeilState *state)
+{
+	if (state == NULL || state->display == NULL)
+	{
+		return;
+	}
+
+	int expectedCount = 0;
+	for (int i = 0; i < state->monitorCount; i++)
+	{
+		if (shouldShowOnMonitor(state, i))
+		{
+			expectedCount++;
+		}
+	}
+
+	if (expectedCount != gBarCount || gBarCount == 0)
+	{
+		veilBarRebuild(state);
+		return;
+	}
+
+	double s = (state->uiScale > 0.1) ? state->uiScale : 1.0;
+	int h = state->config.barHeight;
+	int winH = h + BAR_FLOAT_MARGIN_Y;
+	int physH = (int)((double)h * s + 0.5);
+	int physWinH = (int)((double)winH * s + 0.5);
+
+	for (int i = 0; i < gBarCount; i++)
+	{
+		BarInstance *bar = &gBars[i];
+		if (bar->monitorIndex < 0 || bar->monitorIndex >= state->monitorCount || bar->win == None)
+		{
+			veilBarRebuild(state);
+			return;
+		}
+		const VeilMonitor *mon = &state->monitors[bar->monitorIndex];
+		bar->targetX = mon->x;
+		bar->targetY = mon->y;
+		bar->width = (int)((double)mon->width / s + 0.5);
+		bar->height = h;
+		bar->hasBlurProp = false;
+		XMoveResizeWindow(state->display, bar->win, mon->x, mon->y, (unsigned int)mon->width, (unsigned int)physWinH);
+		if (bar->target != NULL)
+		{
+			veilRenderTargetResize(bar->target, mon->width, physWinH);
+		}
+		else if (state->renderer != NULL)
+		{
+			bar->target = veilRenderTargetCreate(state->renderer, bar->win, state->argbVisual, 32, mon->width, physWinH);
+		}
+		veilX11SetStrutTop(state, bar->win, mon, physH);
+		veilBarRenderInstance(state, bar, gBarCount);
+	}
+	XFlush(state->display);
+}
+
 static void setBarWindowOpacity(Display *dpy, BarInstance *bar, double opacity)
 {
 	if (dpy == NULL || bar->win == None)

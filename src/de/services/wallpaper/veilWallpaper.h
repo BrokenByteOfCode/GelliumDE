@@ -8,6 +8,8 @@
 
 void veilWallpaperApply(VeilState *state);
 bool veilWallpaperUpdate(VeilState *state, double dt);
+int veilWallpaperGetNotifyFd(void);
+void veilWallpaperDrainNotify(void);
 void veilWallpaperSetCrossfadeEnabled(bool enabled);
 void veilWallpaperShutdown(VeilState *state);
 const char *veilWallpaperPresetLabel(VeilWallpaperPreset preset);

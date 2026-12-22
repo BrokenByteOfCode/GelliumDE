@@ -39,6 +39,9 @@ void veilStateInit(VeilState *state)
 		fprintf(stderr, "gellium-shell: failed to load language catalogs\n");
 	}
 	veilTokensResolve(&state->config, &state->tokens);
+	state->themeFrom = state->tokens;
+	state->themeTarget = state->tokens;
+	state->themeAnimProgress = 1.0;
 	state->running = true;
 	state->nextNotificationId = 1;
 	state->uiScale = 1.0;

@@ -97,6 +97,16 @@ void veilConfigInitDefaults(VeilConfig *config)
 	config->switcherAllMonitors = true;
 	config->switcherShowMinimized = true;
 	config->snapRoundedCorners = false;
+	config->snapGap = 6;
+	config->windowCornerRadius = 12;
+	config->windowShadows = true;
+	config->windowBlur = true;
+	config->clock24Hour = true;
+	config->clockShowSeconds = false;
+	config->barShowDate = true;
+	config->barShowActiveApp = true;
+	config->notifyPosition = VEIL_NOTIFY_TOP_RIGHT;
+	config->notifyTimeoutSec = 5;
 	config->reducedMotion = false;
 	config->perfOverlay = false;
 	config->renderMode = VEIL_RENDER_AUTO;
@@ -298,6 +308,46 @@ void veilConfigLoad(VeilConfig *config)
 		{
 			config->snapRoundedCorners = atoi(val) != 0;
 		}
+		else if (strcmp(key, "snapGap") == 0)
+		{
+			config->snapGap = clampInt(atoi(val), 0, 20);
+		}
+		else if (strcmp(key, "windowCornerRadius") == 0)
+		{
+			config->windowCornerRadius = clampInt(atoi(val), 0, 20);
+		}
+		else if (strcmp(key, "windowShadows") == 0)
+		{
+			config->windowShadows = atoi(val) != 0;
+		}
+		else if (strcmp(key, "windowBlur") == 0)
+		{
+			config->windowBlur = atoi(val) != 0;
+		}
+		else if (strcmp(key, "clock24Hour") == 0)
+		{
+			config->clock24Hour = atoi(val) != 0;
+		}
+		else if (strcmp(key, "clockShowSeconds") == 0)
+		{
+			config->clockShowSeconds = atoi(val) != 0;
+		}
+		else if (strcmp(key, "barShowDate") == 0)
+		{
+			config->barShowDate = atoi(val) != 0;
+		}
+		else if (strcmp(key, "barShowActiveApp") == 0)
+		{
+			config->barShowActiveApp = atoi(val) != 0;
+		}
+		else if (strcmp(key, "notifyPosition") == 0)
+		{
+			config->notifyPosition = (VeilNotifyPosition)clampInt(atoi(val), 0, 3);
+		}
+		else if (strcmp(key, "notifyTimeoutSec") == 0)
+		{
+			config->notifyTimeoutSec = clampInt(atoi(val), 2, 15);
+		}
 		else if (strcmp(key, "reducedMotion") == 0)
 		{
 			config->reducedMotion = atoi(val) != 0;
@@ -488,6 +538,16 @@ bool veilConfigSave(const VeilConfig *config)
 	fprintf(file, "switcherAllMonitors=%d\n", config->switcherAllMonitors ? 1 : 0);
 	fprintf(file, "switcherShowMinimized=%d\n", config->switcherShowMinimized ? 1 : 0);
 	fprintf(file, "snapRoundedCorners=%d\n", config->snapRoundedCorners ? 1 : 0);
+	fprintf(file, "snapGap=%d\n", config->snapGap);
+	fprintf(file, "windowCornerRadius=%d\n", config->windowCornerRadius);
+	fprintf(file, "windowShadows=%d\n", config->windowShadows ? 1 : 0);
+	fprintf(file, "windowBlur=%d\n", config->windowBlur ? 1 : 0);
+	fprintf(file, "clock24Hour=%d\n", config->clock24Hour ? 1 : 0);
+	fprintf(file, "clockShowSeconds=%d\n", config->clockShowSeconds ? 1 : 0);
+	fprintf(file, "barShowDate=%d\n", config->barShowDate ? 1 : 0);
+	fprintf(file, "barShowActiveApp=%d\n", config->barShowActiveApp ? 1 : 0);
+	fprintf(file, "notifyPosition=%d\n", (int)config->notifyPosition);
+	fprintf(file, "notifyTimeoutSec=%d\n", config->notifyTimeoutSec);
 	fprintf(file, "reducedMotion=%d\n", config->reducedMotion ? 1 : 0);
 	fprintf(file, "perfOverlay=%d\n", config->perfOverlay ? 1 : 0);
 	const char *renderStr = "auto";

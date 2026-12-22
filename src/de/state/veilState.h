@@ -155,6 +155,9 @@ typedef struct
 	bool needsThemeApply;
 	bool needsWallpaperApply;
 	bool needsRedraw;
+	VeilTokens themeFrom;
+	VeilTokens themeTarget;
+	double themeAnimProgress;
 	double nowSec;
 	double uiScale;
 	char executablePath[VEIL_PATH_MAX];

@@ -427,7 +427,7 @@ static void drawControlButton(
 
 void wmFrameRender(WmState *state, WmClient *client)
 {
-	if (!client || client->titleWin == None || !client->decorated || client->fullscreen)
+	if (!client || client->titleWin == None || !client->decorated || client->fullscreen || client->minimized)
 	{
 		return;
 	}

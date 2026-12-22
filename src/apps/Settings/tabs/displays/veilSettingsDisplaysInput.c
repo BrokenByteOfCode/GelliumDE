@@ -120,6 +120,35 @@ bool veilSettingsDisplaysMouseDown(VeilState *state, double cx, double cw, doubl
 			veilSettingsDisplaysApplyBarHeightDrag(state, cx, cw, winH, mx);
 			return true;
 		}
+		double togBase = DISP_BAR_Y + 148.0;
+		if (ly >= togBase && ly < togBase + 46.0)
+		{
+			state->config.clock24Hour = !state->config.clock24Hour;
+			veilConfigSave(&state->config);
+			state->needsRedraw = true;
+			return true;
+		}
+		if (ly >= togBase + 46.0 && ly < togBase + 92.0)
+		{
+			state->config.clockShowSeconds = !state->config.clockShowSeconds;
+			veilConfigSave(&state->config);
+			state->needsRedraw = true;
+			return true;
+		}
+		if (ly >= togBase + 92.0 && ly < togBase + 138.0)
+		{
+			state->config.barShowDate = !state->config.barShowDate;
+			veilConfigSave(&state->config);
+			state->needsRedraw = true;
+			return true;
+		}
+		if (ly >= togBase + 138.0 && ly < togBase + 184.0)
+		{
+			state->config.barShowActiveApp = !state->config.barShowActiveApp;
+			veilConfigSave(&state->config);
+			state->needsRedraw = true;
+			return true;
+		}
 	}
 
 	return false;
