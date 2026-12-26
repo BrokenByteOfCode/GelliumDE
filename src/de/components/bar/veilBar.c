@@ -1,4 +1,5 @@
 #include "components/bar/veilBarInternal.h"
+#include "state/veilState.h"
 #include "components/boot/veilBoot.h"
 #include "components/osd/veilOsd.h"
 #include "ipc/veilIpcCommands.h"

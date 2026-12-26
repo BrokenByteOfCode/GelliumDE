@@ -1,7 +1,9 @@
 #ifndef VEIL_KEYBOARD_H
 #define VEIL_KEYBOARD_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+
+#include <stdbool.h>
 
 void veilKeyboardLayoutInit(VeilState *state);
 void veilKeyboardLayoutInvalidateCache(void);

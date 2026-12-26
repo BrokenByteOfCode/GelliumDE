@@ -1,4 +1,5 @@
 #include "services/notify/veilNotifyService.h"
+#include "state/veilState.h"
 #include "utils/veilAnim.h"
 
 #include <dbus/dbus.h>

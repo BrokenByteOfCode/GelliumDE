@@ -1,4 +1,5 @@
 #include "veilSettingsKeyboardInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsTabs.h"
 
 #include <X11/keysym.h>

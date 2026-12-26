@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/display/veilDisplay.h"
+#include "state/veilState.h"
 #include "services/x11/veilX11.h"
 
 #include <X11/extensions/Xrandr.h>

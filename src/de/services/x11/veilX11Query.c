@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "renderer/veilImage.h"
+#include "state/veilState.h"
 #include "services/x11/veilX11.h"
 #include "services/x11/veilX11Internal.h"
 

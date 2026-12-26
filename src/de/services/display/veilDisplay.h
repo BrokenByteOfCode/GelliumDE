@@ -1,7 +1,8 @@
 #ifndef VEIL_DISPLAY_H
 #define VEIL_DISPLAY_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+#include "state/veilConfig.h"
 
 #include <stdbool.h>
 

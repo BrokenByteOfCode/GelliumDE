@@ -1,4 +1,5 @@
 #include "components/dock/veilDockInternal.h"
+#include "state/veilState.h"
 #include "components/dock/veilDockMenu.h"
 #include "components/boot/veilBoot.h"
 #include "ipc/veilIpcCommands.h"

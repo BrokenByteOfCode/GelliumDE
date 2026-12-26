@@ -1,7 +1,7 @@
 #ifndef VEIL_PERF_HUD_H
 #define VEIL_PERF_HUD_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 void veilPerfHudInit(VeilState *state);
 void veilPerfHudSync(VeilState *state, double nowSec);

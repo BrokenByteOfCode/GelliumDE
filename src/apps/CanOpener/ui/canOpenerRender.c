@@ -1,4 +1,5 @@
 #include "canOpenerInternal.h"
+#include "state/veilState.h"
 
 #include <math.h>
 #include <stdio.h>

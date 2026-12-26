@@ -2,7 +2,7 @@
 #define VEIL_THUMB_H
 
 #include "renderer/veilImage.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <X11/Xlib.h>
 

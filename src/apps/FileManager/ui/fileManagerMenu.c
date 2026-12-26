@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "fileManagerInternal.h"
+#include "state/veilState.h"
 #include "ui/x11/veilUiInputX11.h"
 #include "utils/veilExec.h"
 

@@ -1,4 +1,5 @@
 #include "veilLocator.h"
+#include "state/veilState.h"
 #include "handler.h"
 #include "renderer/veilRenderer.h"
 #include "services/apps/veilApps.h"

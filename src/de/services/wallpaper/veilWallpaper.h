@@ -2,7 +2,10 @@
 #define VEIL_WALLPAPER_H
 
 #include "renderer/veilImage.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+#include "state/veilStateDisplay.h"
+#include "state/veilConfig.h"
+#include "state/veilTokens.h"
 
 #include <stdbool.h>
 

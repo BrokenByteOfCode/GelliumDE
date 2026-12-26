@@ -1,4 +1,5 @@
 #include "components/boot/veilBoot.h"
+#include "state/veilState.h"
 #include "components/bar/veilBar.h"
 #include "components/dock/veilDock.h"
 #include "renderer/veilRenderer.h"

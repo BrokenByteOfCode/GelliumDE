@@ -7,7 +7,7 @@
 #include "handler.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 #include "ui/veilUi.h"
 #include "utils/veilAnim.h"
 

@@ -1,4 +1,5 @@
 #include "fileManagerInternal.h"
+#include "state/veilState.h"
 
 #include <stdio.h>
 #include <string.h>

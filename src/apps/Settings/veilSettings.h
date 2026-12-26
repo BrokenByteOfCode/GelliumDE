@@ -1,7 +1,7 @@
 #ifndef VEIL_SETTINGS_H
 #define VEIL_SETTINGS_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <X11/Xlib.h>
 #include <stdbool.h>

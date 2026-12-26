@@ -93,7 +93,7 @@ if ((UNINSTALL)); then
 	if command -v ninja >/dev/null 2>&1; then
 		local_gen=(-G Ninja)
 	fi
-	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_TESTING=ON
 	cmake --build "${BUILD_DIR}"
 	installer_log DONE 'Developer environment ready. Run: ctest --test-dir build --output-on-failure --parallel'
 	exit 0
@@ -117,7 +117,7 @@ if ((DEV_MODE)); then
 	if command -v ninja >/dev/null 2>&1; then
 		local_gen=(-G Ninja)
 	fi
-	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" "${local_gen[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_TESTING=ON
 	cmake --build "${BUILD_DIR}"
 	installer_log DONE 'Developer environment ready. Run: ctest --test-dir build --output-on-failure --parallel'
 	exit 0

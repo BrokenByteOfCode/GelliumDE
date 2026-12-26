@@ -1,7 +1,8 @@
 #ifndef VEIL_KEYS_SYNC_H
 #define VEIL_KEYS_SYNC_H
 
-#include "state/veilState.h"
+#include "state/veilConfig.h"
+
 
 #include <X11/Xlib.h>
 #include <stdbool.h>

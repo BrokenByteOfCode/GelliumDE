@@ -11,7 +11,7 @@ installer_build()
 	fi
 
 	installer_log CONFIGURE 'Configuring GelliumDE'
-	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -DCMAKE_INSTALL_PREFIX="${PREFIX}" "${generator_args[@]}"
+	cmake -S "${PROJECT_DIR}" -B "${BUILD_DIR}" -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DBUILD_TESTING=OFF "${generator_args[@]}"
 	installer_log BUILD 'Compiling binaries'
 	cmake --build "${BUILD_DIR}"
 }

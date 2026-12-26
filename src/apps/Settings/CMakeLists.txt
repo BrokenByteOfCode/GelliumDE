@@ -10,6 +10,27 @@ gellium_generate_about(
 	"${GELLIUM_GIT_COMMIT}"
 )
 
+add_library(gellium_settings_network_backend STATIC
+	tabs/network/veilSettingsNetworkBackend.c
+	tabs/network/veilSettingsNetworkAltBackends.c
+)
+target_compile_definitions(gellium_settings_network_backend PRIVATE
+	GELLIUM_SUDOFICY_BIN="${CMAKE_INSTALL_FULL_BINDIR}/gellium-sudoficy"
+	GELLIUM_SUDOFICY_BUILD_BIN="${CMAKE_BINARY_DIR}/gellium-sudoficy"
+)
+target_include_directories(gellium_settings_network_backend PUBLIC
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/network"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(gellium_settings_network_backend PUBLIC
+	corban_base
+)
+target_compile_options(gellium_settings_network_backend PRIVATE
+	-Wall
+	-Wextra
+	${GELLIUM_OPT_FLAG}
+)
+
 add_executable(gellium-settings
 	main.c
 	window/veilSettings.c
@@ -41,8 +62,6 @@ add_executable(gellium-settings
 	tabs/general/veilSettingsAboutText.c
 	tabs/sound/veilSettingsSound.c
 	tabs/sound/veilSettingsSoundInput.c
-	tabs/network/veilSettingsNetworkBackend.c
-	tabs/network/veilSettingsNetworkAltBackends.c
 	tabs/network/veilSettingsNetwork.c
 	tabs/network/veilSettingsNetworkInput.c
 )
@@ -70,6 +89,7 @@ target_include_directories(gellium-settings PRIVATE
 )
 target_link_libraries(gellium-settings PRIVATE
 	gellium_de_services
+	gellium_settings_network_backend
 	pthread
 )
 target_compile_options(gellium-settings PRIVATE

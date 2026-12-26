@@ -2,7 +2,8 @@
 #define VEIL_DOCK_ITEMS_H
 
 #include "renderer/veilImage.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+#include "state/veilConfig.h"
 #include "utils/veilAnim.h"
 
 #include <X11/Xlib.h>

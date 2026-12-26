@@ -1,7 +1,8 @@
 #ifndef VEIL_MEDIA_H
 #define VEIL_MEDIA_H
 
-#include "state/veilState.h"
+#include "state/veilConfig.h"
+
 
 #include <stdbool.h>
 

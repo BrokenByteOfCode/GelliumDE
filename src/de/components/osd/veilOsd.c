@@ -1,4 +1,5 @@
 #include "components/osd/veilOsdInternal.h"
+#include "state/veilState.h"
 #include "components/control/veilControl.h"
 #include "services/system/veilSystem.h"
 #include "services/x11/veilX11.h"

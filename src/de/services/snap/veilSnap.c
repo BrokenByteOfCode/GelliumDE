@@ -1,4 +1,5 @@
 #include "services/snap/veilSnap.h"
+#include "state/veilState.h"
 #include "services/snap/veilSnapPreview.h"
 #include "services/x11/veilX11.h"
 #include "services/x11/veilX11Internal.h"

@@ -1,7 +1,10 @@
 #ifndef VEIL_SYSTEM_H
 #define VEIL_SYSTEM_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+#include "state/veilConfig.h"
+
+#include <stdbool.h>
 
 void veilSystemStartAsync(VeilState *state);
 void veilSystemStopAsync(void);

@@ -1,4 +1,5 @@
 #include "veilSettingsInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsSearch.h"
 #include "veilSettingsAbout.h"
 #include "veilSettingsDisplays.h"

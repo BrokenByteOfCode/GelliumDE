@@ -1,4 +1,5 @@
 #include "components/switcher/veilThumb.h"
+#include "state/veilState.h"
 
 #include <X11/Xutil.h>
 #include <X11/extensions/Xcomposite.h>

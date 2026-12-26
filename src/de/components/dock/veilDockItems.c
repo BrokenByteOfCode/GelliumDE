@@ -1,4 +1,5 @@
 #include "components/dock/veilDockItems.h"
+#include "state/veilState.h"
 #include "services/apps/veilApps.h"
 
 #include <math.h>

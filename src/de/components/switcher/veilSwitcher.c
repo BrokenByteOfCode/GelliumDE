@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "components/switcher/veilSwitcher.h"
+#include "state/veilState.h"
 #include "components/switcher/veilThumb.h"
 #include "renderer/veilRenderer.h"
 #include "services/apps/veilApps.h"

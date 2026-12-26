@@ -1,13 +1,7 @@
 add_executable(test_wm_layout
 	unit/testWmLayout.c
-	"${CMAKE_SOURCE_DIR}/src/wm/wmLayout.c"
 )
-target_include_directories(test_wm_layout PRIVATE
-	"${CMAKE_SOURCE_DIR}/src"
-	"${CMAKE_SOURCE_DIR}/src/core"
-	"${CMAKE_SOURCE_DIR}/src/corban"
-	${X11_INCLUDE_DIRS}
-)
+target_link_libraries(test_wm_layout PRIVATE gellium_wm_layout)
 target_compile_options(test_wm_layout PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME wm_layout COMMAND test_wm_layout)
 
@@ -27,42 +21,22 @@ add_test(NAME watchdog COMMAND test_watchdog)
 
 add_executable(test_system_backends
 	unit/testSystemBackends.c
-	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioBackend.c"
-	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioManager.c"
-	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioMixer.c"
-	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilAudioMixerParse.c"
-	"${CMAKE_SOURCE_DIR}/src/de/services/system/veilNetworkBackend.c"
 )
-target_include_directories(test_system_backends PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/de"
-	"${CMAKE_SOURCE_DIR}/src/core"
-)
-target_link_libraries(test_system_backends PRIVATE corban_base pthread)
+target_link_libraries(test_system_backends PRIVATE gellium_de_system_backends)
 target_compile_options(test_system_backends PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME system_backends COMMAND test_system_backends)
 
 add_executable(test_autostart
 	unit/testAutostart.c
-	"${CMAKE_SOURCE_DIR}/src/de/services/autostart/veilAutostart.c"
 )
-target_include_directories(test_autostart PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/de"
-	"${CMAKE_SOURCE_DIR}/src/core"
-)
-target_link_libraries(test_autostart PRIVATE corban_base)
+target_link_libraries(test_autostart PRIVATE gellium_de_autostart)
 target_compile_options(test_autostart PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME xdg_autostart COMMAND test_autostart)
 
 add_executable(test_display
 	unit/testDisplay.c
-	"${CMAKE_SOURCE_DIR}/src/de/services/display/veilDisplay.c"
 )
-target_include_directories(test_display PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/de"
-	"${CMAKE_SOURCE_DIR}/src/core"
-	${X11_INCLUDE_DIRS}
-)
-target_link_libraries(test_display PRIVATE m)
+target_link_libraries(test_display PRIVATE gellium_de_display_layout)
 target_compile_options(test_display PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME display_layout COMMAND test_display)
 
@@ -89,13 +63,8 @@ add_test(NAME handler_core COMMAND test_handler)
 
 add_executable(test_network_settings
 	unit/testNetworkSettings.c
-	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network/veilSettingsNetworkBackend.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network/veilSettingsNetworkAltBackends.c"
 )
-target_include_directories(test_network_settings PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network"
-)
-target_link_libraries(test_network_settings PRIVATE corban_base)
+target_link_libraries(test_network_settings PRIVATE gellium_settings_network_backend)
 target_compile_options(test_network_settings PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME network_settings_parsers COMMAND test_network_settings)
 
@@ -124,60 +93,24 @@ add_test(NAME compositor COMMAND test_comp)
 
 add_executable(test_snap_preview
 	unit/testSnapPreview.c
-	"${CMAKE_SOURCE_DIR}/src/wm/wmSnapPreview.c"
-	"${CMAKE_SOURCE_DIR}/src/wm/wmLayout.c"
 )
-target_include_directories(test_snap_preview PRIVATE
-	"${CMAKE_SOURCE_DIR}/src"
-	"${CMAKE_SOURCE_DIR}/src/core"
-	"${CMAKE_SOURCE_DIR}/src/corban"
-	${X11_INCLUDE_DIRS}
-	${XFIXES_INCLUDE_DIRS}
-)
-target_link_libraries(test_snap_preview PRIVATE
-	corban_renderer
-	${X11_LIBRARIES}
-	${XFIXES_LIBRARIES}
-	m
-)
+target_link_libraries(test_snap_preview PRIVATE gellium_wm_snap_preview)
 target_compile_options(test_snap_preview PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME snap_preview COMMAND test_snap_preview)
 
 add_executable(test_canopener
 	unit/testCanOpener.c
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerFilter.c"
 )
-target_include_directories(test_canopener PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
-	"${CMAKE_SOURCE_DIR}/src/core"
-)
-target_link_libraries(test_canopener PRIVATE
-	corban_base
-)
+target_link_libraries(test_canopener PRIVATE gellium_canopener_core)
 target_compile_options(test_canopener PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME canopener_core COMMAND test_canopener)
 
 add_executable(test_file_manager
 	unit/testFileManager.c
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerCore.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerOps.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerAutocomplete.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerInfo.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerFilter.c"
-)
-target_include_directories(test_file_manager PRIVATE
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager"
-	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
-	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core"
-	"${CMAKE_SOURCE_DIR}/src/core"
 )
 target_link_libraries(test_file_manager PRIVATE
-	corban
-	pthread
+	gellium_file_manager_core
+	gellium_canopener_core
 )
 target_compile_options(test_file_manager PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 add_test(NAME file_manager_core COMMAND test_file_manager)

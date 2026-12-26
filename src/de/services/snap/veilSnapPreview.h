@@ -1,7 +1,7 @@
 #ifndef VEIL_SNAP_PREVIEW_H
 #define VEIL_SNAP_PREVIEW_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <stdbool.h>
 

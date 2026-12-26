@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "sudoficyInternal.h"
+#include "state/veilState.h"
 #include "utils/veilAnim.h"
 
 #include <poll.h>

@@ -1,7 +1,7 @@
 #ifndef VEIL_NETWORK_BACKEND_H
 #define VEIL_NETWORK_BACKEND_H
 
-#include "state/veilState.h"
+#include "state/veilStateSystem.h"
 #include <stdbool.h>
 
 typedef enum

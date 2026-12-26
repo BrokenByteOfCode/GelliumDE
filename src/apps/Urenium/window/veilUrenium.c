@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilUreniumInternal.h"
+#include "state/veilState.h"
 #include "services/apps/veilApps.h"
 #include "services/x11/veilX11.h"
 #include "ui/veilUi.h"

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/system/veilSystem.h"
+#include "state/veilState.h"
 #include "services/system/veilAudioBackend.h"
 #include "services/system/veilAudioManager.h"
 #include "services/system/veilKeyboard.h"

@@ -1,4 +1,5 @@
 #include "components/osd/veilOsdInternal.h"
+#include "state/veilState.h"
 #include "ui/veilUi.h"
 
 #include <math.h>

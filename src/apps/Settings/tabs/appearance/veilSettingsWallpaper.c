@@ -1,4 +1,5 @@
 #include "veilSettingsInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsInternal.h"
 #include "veilSettingsTabs.h"
 #include "services/wallpaper/veilWallpaper.h"

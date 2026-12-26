@@ -1,7 +1,9 @@
 #ifndef VEIL_IPC_COMMANDS_H
 #define VEIL_IPC_COMMANDS_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+
+#include <stdbool.h>
 
 typedef void (*VeilResumeFn)(VeilState *state);
 

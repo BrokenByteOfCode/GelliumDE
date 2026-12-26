@@ -1,4 +1,5 @@
 #include "veilSettingsNetworkInternal.h"
+#include "state/veilState.h"
 #include "ui/x11/veilUiInputX11.h"
 #include "utils/veilRootExec.h"
 

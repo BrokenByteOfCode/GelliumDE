@@ -1,4 +1,5 @@
 #include "veilUreniumInternal.h"
+#include "state/veilState.h"
 
 #include <errno.h>
 #include <math.h>

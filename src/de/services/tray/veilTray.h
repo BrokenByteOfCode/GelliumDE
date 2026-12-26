@@ -2,7 +2,7 @@
 #define VEIL_TRAY_H
 
 #include "renderer/veilCanvas.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <X11/Xlib.h>
 #include <stdbool.h>

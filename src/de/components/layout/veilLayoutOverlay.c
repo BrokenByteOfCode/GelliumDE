@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "components/layout/veilLayoutOverlay.h"
+#include "state/veilState.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "ui/veilUi.h"

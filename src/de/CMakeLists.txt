@@ -1,14 +1,66 @@
-add_library(gellium_de_services STATIC
-	state/veilState.c
-	services/x11/veilX11.c
-	services/x11/veilX11Query.c
-	services/display/veilDisplay.c
-	services/display/veilDisplayRandr.c
-	services/power/veilPower.c
+add_library(gellium_de_system_backends STATIC
 	services/system/veilAudioBackend.c
 	services/system/veilAudioManager.c
 	services/system/veilAudioMixer.c
 	services/system/veilAudioMixerParse.c
+	services/system/veilNetworkBackend.c
+)
+target_include_directories(gellium_de_system_backends PUBLIC
+	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(gellium_de_system_backends PUBLIC
+	corban_base
+	pthread
+)
+target_compile_options(gellium_de_system_backends PRIVATE
+	-Wall
+	-Wextra
+	-Wno-unused-parameter
+	${GELLIUM_OPT_FLAG}
+)
+
+add_library(gellium_de_autostart STATIC
+	services/autostart/veilAutostart.c
+)
+target_include_directories(gellium_de_autostart PUBLIC
+	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${CMAKE_SOURCE_DIR}/src/core"
+)
+target_link_libraries(gellium_de_autostart PUBLIC
+	corban_base
+)
+target_compile_options(gellium_de_autostart PRIVATE
+	-Wall
+	-Wextra
+	-Wno-unused-parameter
+	${GELLIUM_OPT_FLAG}
+)
+
+add_library(gellium_de_display_layout STATIC
+	services/display/veilDisplay.c
+)
+target_include_directories(gellium_de_display_layout PUBLIC
+	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${CMAKE_SOURCE_DIR}/src/core"
+	${X11_INCLUDE_DIRS}
+)
+target_link_libraries(gellium_de_display_layout PUBLIC
+	m
+)
+target_compile_options(gellium_de_display_layout PRIVATE
+	-Wall
+	-Wextra
+	-Wno-unused-parameter
+	${GELLIUM_OPT_FLAG}
+)
+
+add_library(gellium_de_services STATIC
+	state/veilState.c
+	services/x11/veilX11.c
+	services/x11/veilX11Query.c
+	services/display/veilDisplayRandr.c
+	services/power/veilPower.c
 	services/wallpaper/veilWallpaper.c
 	services/wallpaper/veilWallpaperRender.c
 	services/wallpaper/veilWallpaperWorker.c
@@ -26,6 +78,8 @@ target_include_directories(gellium_de_services PUBLIC
 	${XCOMPOSITE_INCLUDE_DIRS}
 )
 target_link_libraries(gellium_de_services PUBLIC
+	gellium_de_system_backends
+	gellium_de_display_layout
 	corban_renderer
 	corban_x11
 	handler
@@ -46,10 +100,8 @@ add_executable(gellium-shell
 	main.c
 	ipc/veilIpcCommands.c
 	services/apps/veilApps.c
-	services/autostart/veilAutostart.c
 	services/media/veilMedia.c
 	services/system/veilSystem.c
-	services/system/veilNetworkBackend.c
 	services/system/veilKeyboard.c
 	services/notify/veilNotifyService.c
 	services/theme/veilThemeSync.c
@@ -87,6 +139,7 @@ target_include_directories(gellium-shell PRIVATE
 
 target_link_libraries(gellium-shell PRIVATE
 	gellium_de_services
+	gellium_de_autostart
 	${XDAMAGE_LIBRARIES}
 	${DBUS_LIBRARIES}
 	pthread

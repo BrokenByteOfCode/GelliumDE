@@ -1,4 +1,5 @@
 #include "components/notify/veilNotify.h"
+#include "state/veilState.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "ui/veilUi.h"

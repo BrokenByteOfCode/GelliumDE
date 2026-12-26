@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilSettingsSoundInternal.h"
+#include "state/veilState.h"
 #include "services/system/veilAudioManager.h"
 
 #include <stdio.h>

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "components/home/veilMobileHome.h"
+#include "state/veilState.h"
 
 #include <math.h>
 #include <signal.h>

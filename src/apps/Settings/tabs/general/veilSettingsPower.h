@@ -3,7 +3,7 @@
 
 #include "renderer/veilCanvas.h"
 #include "services/x11/veilX11.h"
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <X11/Xlib.h>
 #include <stdbool.h>

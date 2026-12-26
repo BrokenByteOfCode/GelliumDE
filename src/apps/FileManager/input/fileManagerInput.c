@@ -1,4 +1,5 @@
 #include "fileManagerInternal.h"
+#include "state/veilState.h"
 #include "ui/x11/veilUiInputX11.h"
 
 #include <X11/Xutil.h>

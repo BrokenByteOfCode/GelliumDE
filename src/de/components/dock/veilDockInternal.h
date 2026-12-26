@@ -2,6 +2,7 @@
 #define VEIL_DOCK_INTERNAL_H
 
 #include "components/dock/veilDock.h"
+#include "state/veilStateDisplay.h"
 #include "components/dock/veilDockItems.h"
 #include "core/handlerPhysics.h"
 #include "renderer/veilRenderer.h"

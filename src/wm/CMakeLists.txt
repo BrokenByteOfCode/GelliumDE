@@ -108,15 +108,39 @@ target_link_libraries(gellium_wm_comp_backends PUBLIC
 )
 target_compile_options(gellium_wm_comp_backends PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
 
+add_library(gellium_wm_layout STATIC
+	wmLayout.c
+)
+target_include_directories(gellium_wm_layout PUBLIC
+	"${CMAKE_SOURCE_DIR}/src"
+	"${CMAKE_SOURCE_DIR}/src/core"
+	"${CMAKE_SOURCE_DIR}/src/corban"
+	${X11_INCLUDE_DIRS}
+)
+target_compile_options(gellium_wm_layout PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+
+add_library(gellium_wm_snap_preview STATIC
+	wmSnapPreview.c
+)
+target_include_directories(gellium_wm_snap_preview PUBLIC
+	${XFIXES_INCLUDE_DIRS}
+)
+target_link_libraries(gellium_wm_snap_preview PUBLIC
+	gellium_wm_layout
+	corban_renderer
+	${X11_LIBRARIES}
+	${XFIXES_LIBRARIES}
+	m
+)
+target_compile_options(gellium_wm_snap_preview PRIVATE -Wall -Wextra -Wno-unused-parameter ${GELLIUM_OPT_FLAG})
+
 add_executable(gellium-wm
 	wmMain.c
-	wmLayout.c
 	wmEwmh.c
 	wmFrame.c
 	wmClient.c
 	wmClientManage.c
 	wmActions.c
-	wmSnapPreview.c
 	wmInput.c
 	wmInputEvents.c
 	wmKeys.c
@@ -131,6 +155,8 @@ target_include_directories(gellium-wm PRIVATE
 	${XRANDR_INCLUDE_DIRS}
 )
 target_link_libraries(gellium-wm PRIVATE
+	gellium_wm_snap_preview
+	gellium_wm_layout
 	gellium_wm_comp_backends
 	corban_renderer
 	corban

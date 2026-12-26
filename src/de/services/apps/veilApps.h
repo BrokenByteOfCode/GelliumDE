@@ -1,7 +1,8 @@
 #ifndef VEIL_APPS_H
 #define VEIL_APPS_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
+#include "renderer/veilImage.h"
 
 void veilAppsLoadAll(VeilState *state);
 void veilAppsSeedDefaultPins(VeilState *state);

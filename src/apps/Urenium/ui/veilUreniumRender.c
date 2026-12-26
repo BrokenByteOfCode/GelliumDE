@@ -1,4 +1,5 @@
 #include "veilUreniumInternal.h"
+#include "state/veilState.h"
 #include "services/apps/veilApps.h"
 #include "ui/veilUi.h"
 

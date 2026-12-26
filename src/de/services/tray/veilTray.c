@@ -1,4 +1,5 @@
 #include "services/tray/veilTray.h"
+#include "state/veilState.h"
 #include "renderer/veilImage.h"
 #include "services/x11/veilX11Internal.h"
 #include "ui/corbanColor.h"

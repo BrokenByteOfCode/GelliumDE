@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "veilSettingsInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsSearch.h"
 #include "veilSettingsAbout.h"
 #include "veilSettingsDisplays.h"

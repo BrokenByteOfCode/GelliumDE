@@ -1,4 +1,5 @@
 #include "veilSettingsKeyboardInternal.h"
+#include "state/veilState.h"
 #include "renderer/veilRenderer.h"
 #include "services/theme/veilKeysSync.h"
 #include "utils/veilExec.h"

@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "canOpenerInternal.h"
+#include "state/veilState.h"
+#include "state/veilState.h"
 #include "services/x11/veilX11.h"
 
 #include <poll.h>

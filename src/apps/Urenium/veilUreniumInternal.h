@@ -1,6 +1,7 @@
 #ifndef VEIL_URENIUM_INTERNAL_H
 #define VEIL_URENIUM_INTERNAL_H
 
+#include "state/veilStateFwd.h"
 #include "renderer/veilImage.h"
 #include "renderer/veilRenderer.h"
 #include "services/media/veilMedia.h"

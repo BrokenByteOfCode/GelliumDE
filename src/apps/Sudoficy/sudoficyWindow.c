@@ -1,4 +1,5 @@
 #include "sudoficyInternal.h"
+#include "state/veilState.h"
 #include "services/theme/veilKeysSync.h"
 #include "ui/x11/veilUiInputX11.h"
 #include "utils/veilAnim.h"

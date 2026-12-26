@@ -1,4 +1,5 @@
 #include "veilSettingsPower.h"
+#include "state/veilState.h"
 #include "services/power/veilPower.h"
 #include "ui/veilUi.h"
 #include "utils/veilAnim.h"

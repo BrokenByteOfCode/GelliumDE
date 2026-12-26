@@ -1,4 +1,5 @@
 #include "veilSettingsInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsDisplays.h"
 #include "veilSettingsPower.h"
 #include "services/theme/veilKeysSync.h"

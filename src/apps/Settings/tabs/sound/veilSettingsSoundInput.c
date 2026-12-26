@@ -1,4 +1,5 @@
 #include "veilSettingsSoundInternal.h"
+#include "state/veilState.h"
 #include "veilSettingsInternal.h"
 #include "services/system/veilAudioManager.h"
 

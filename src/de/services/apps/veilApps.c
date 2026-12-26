@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/apps/veilApps.h"
+#include "state/veilState.h"
 #include "utils/veilExec.h"
 
 #include <ctype.h>

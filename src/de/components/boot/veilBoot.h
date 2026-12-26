@@ -1,7 +1,7 @@
 #ifndef VEIL_BOOT_H
 #define VEIL_BOOT_H
 
-#include "state/veilState.h"
+#include "state/veilStateFwd.h"
 
 #include <X11/Xlib.h>
 #include <stdbool.h>
