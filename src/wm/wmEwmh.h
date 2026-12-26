@@ -4,7 +4,7 @@
 #include "wm/wmState.h"
 
 void wmEwmhInit(WmState *state);
-void wmEwmhShutdown(WmState *state);
+void wmEwmhShutdown(WmState *state, bool preserveActiveWindow);
 void wmEwmhPublishClientList(WmState *state);
 void wmEwmhPublishActiveWindow(WmState *state);
 void wmEwmhPublishCurrentDesktop(WmState *state);

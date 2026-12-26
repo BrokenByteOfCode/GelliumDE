@@ -291,6 +291,20 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 			rules.blurBackground = true;
 			rules.allowAnimations = true;
 		}
+		else if (strcmp(inst, "veilLayoutOverlay") == 0)
+		{
+			rules.cornerRadius = 16.0f;
+			rules.hasShadow = true;
+			rules.blurBackground = true;
+			rules.allowAnimations = true;
+		}
+		else if (strcmp(inst, "gellium-sudoficy") == 0)
+		{
+			rules.cornerRadius = 0.0f;
+			rules.hasShadow = false;
+			rules.blurBackground = true;
+			rules.allowAnimations = false;
+		}
 		else if (strcmp(inst, "veilLocator") == 0)
 		{
 			w->isLocator = true;
@@ -299,7 +313,7 @@ void wmCompClassifyWindowRules(WmState *state, WmComp *comp, WmCompWindow *w)
 			rules.blurBackground = true;
 			rules.allowAnimations = false;
 		}
-		else if (strcmp(inst, "veilLocatorDrag") == 0)
+		else if (strcmp(inst, "veilLocatorDrag") == 0 || strcmp(inst, "handlerDragPreview") == 0)
 		{
 			rules.cornerRadius = 0.0f;
 			rules.hasShadow = false;

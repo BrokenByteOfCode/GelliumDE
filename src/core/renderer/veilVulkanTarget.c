@@ -245,7 +245,7 @@ bool veilVulkanTargetSubmit(VeilVulkanContext *ctx, void *impl, const VeilCanvas
 		q->style[0] = (float)c->kind;
 		q->style[1] = c->radius;
 		q->style[2] = c->strokeWidth;
-		q->style[3] = 0.0f;
+		q->style[3] = c->angleRad;
 
 		if (c->kind == VEIL_CMD_IMAGE && c->image != NULL)
 		{

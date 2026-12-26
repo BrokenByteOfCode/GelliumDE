@@ -453,3 +453,53 @@ WmRect wmLayoutPlaceNewWindow(WmRect workArea, int frameW, int frameH, int casca
 	WmRect out = { x, y, w, h };
 	return out;
 }
+
+WmRect wmLayoutClampTopStrut(
+	WmRect rect,
+	const WmMonitor *monitors,
+	int monitorCount,
+	int monitorIndex,
+	WmRect workArea,
+	bool preserveBottom,
+	int minFrameH
+)
+{
+	if (monitors == NULL || monitorIndex < 0 || monitorIndex >= monitorCount)
+	{
+		return rect;
+	}
+	if (workArea.y <= monitors[monitorIndex].y || rect.y >= workArea.y)
+	{
+		return rect;
+	}
+
+	int cx = rect.x + rect.w / 2;
+	for (int i = 0; i < monitorCount; i++)
+	{
+		if (i == monitorIndex)
+		{
+			continue;
+		}
+		const WmMonitor *m = &monitors[i];
+		if (cx >= m->x && cx < m->x + m->w && rect.y >= m->y && rect.y < m->y + m->h)
+		{
+			return rect;
+		}
+	}
+
+	if (preserveBottom)
+	{
+		int bottom = rect.y + rect.h;
+		rect.y = workArea.y;
+		rect.h = bottom - rect.y;
+		if (rect.h < minFrameH)
+		{
+			rect.h = minFrameH;
+		}
+	}
+	else
+	{
+		rect.y = workArea.y;
+	}
+	return rect;
+}

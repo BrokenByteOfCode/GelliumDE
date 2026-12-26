@@ -45,6 +45,16 @@ typedef enum
 
 typedef enum
 {
+	VEIL_INPUT_ANIM_NONE = 0,
+	VEIL_INPUT_ANIM_CARET = 1 << 0,
+	VEIL_INPUT_ANIM_SCROLL = 1 << 1,
+	VEIL_INPUT_ANIM_PULSE = 1 << 2,
+	VEIL_INPUT_ANIM_ERROR_SHAKE = 1 << 3,
+	VEIL_INPUT_ANIM_ALL = VEIL_INPUT_ANIM_CARET | VEIL_INPUT_ANIM_SCROLL | VEIL_INPUT_ANIM_PULSE | VEIL_INPUT_ANIM_ERROR_SHAKE
+} VeilInputAnimFlags;
+
+typedef enum
+{
 	VEIL_INPUT_ACTION_NONE = 0,
 	VEIL_INPUT_ACTION_CHANGED,
 	VEIL_INPUT_ACTION_COPY,
@@ -64,6 +74,8 @@ typedef struct
 	double scrollX;
 
 	VeilInputStyle style;
+	unsigned int animFlags;
+	char maskChar;
 	bool monospace;
 	bool insetSurface;
 	bool showClearButton;
@@ -78,11 +90,18 @@ typedef struct
 	bool clearHovered;
 	bool dragging;
 	bool caretVisible;
+	bool caretSpringReady;
+	double caretAlpha;
+	double editPulse;
+	double errorFlash;
 	double lastEditSec;
 	double lastClickSec;
 	int lastClickPos;
 	int clickCount;
 	VeilSpring focusSpring;
+	VeilSpring caretXSpring;
+	VeilSpring scrollSpring;
+	VeilSpring shakeSpring;
 
 	VeilFont *font;
 	const char *fontFamily;
@@ -96,6 +115,10 @@ void veilInputSetText(VeilInput *in, const char *text);
 void veilInputSetPlaceholder(VeilInput *in, const char *placeholder);
 void veilInputSetBadge(VeilInput *in, const char *badgeText);
 void veilInputSetLeadingIcon(VeilInput *in, bool enabled, VeilIconKind icon);
+void veilInputSetAnimFlags(VeilInput *in, unsigned int flags);
+void veilInputSetMaskChar(VeilInput *in, char maskChar);
+void veilInputTriggerPulse(VeilInput *in, double strength);
+void veilInputTriggerShake(VeilInput *in, double amplitude);
 void veilInputSetFocus(VeilInput *in, bool focused, double nowSec, bool reducedMotion);
 void veilInputClear(VeilInput *in, double nowSec);
 void veilInputSelectAll(VeilInput *in, double nowSec);

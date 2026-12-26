@@ -99,7 +99,7 @@ void veilSettingsBeginControlDrag(SettingsDrag kind, double mx)
 	}
 	if (isToggleDrag(kind))
 	{
-		sp->velocity = 2.8;
+		sp->velocity = 6.5;
 	}
 }
 
@@ -361,7 +361,7 @@ void veilSettingsApplyDrag(VeilState *state, double mx)
 		double raw = r->dragBaseVal + (mx - r->dragStartX) / 22.0;
 		sp->value = veilUiRubberBand(raw, 0.0, 1.0);
 		double sv = veilClamp(vel * 0.85, -9.0, 9.0);
-		sp->velocity = fabs(sv) > 2.8 ? sv : (sv < 0.0 ? -2.8 : 2.8);
+		sp->velocity = fabs(sv) > 6.5 ? sv : (sv < 0.0 ? -6.5 : 6.5);
 		veilSettingsRender(state);
 		return;
 	}

@@ -730,6 +730,17 @@ bool veilDockUpdate(VeilState *state, double dt)
 
 		bool isMobile = mon->width < 600;
 		bool draggingHere = (dock->dragActive && dock->dragIndex >= 0 && dock->dragIndex < itemCount && items[dock->dragIndex].isPinned);
+		if (draggingHere)
+		{
+			dock->dragPhysics = handlerPhysicsStep(
+				dock->dragPhysics,
+				dock->dragCurX,
+				dock->dragCurY,
+				dt,
+				state->config.reducedMotion
+			);
+			animating = true;
+		}
 		for (int i = 0; i < itemCount; i++)
 		{
 			double targetOffset = 0.0;
@@ -884,6 +895,7 @@ bool veilDockHandleEvent(VeilState *state, const XEvent *ev)
 			if (!dock->dragActive && hypot(dx, dy) > 6.0)
 			{
 				dock->dragActive = true;
+				dock->dragPhysics = handlerPhysicsCreate(dock->dragCurX, dock->dragCurY);
 				if (dock->win != None)
 				{
 					XRaiseWindow(state->display, dock->win);

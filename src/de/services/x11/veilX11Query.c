@@ -266,6 +266,58 @@ void veilX11RefreshMonitors(VeilState *state)
 	}
 }
 
+static void syncClientFrameAndExtents(Display *dpy, Window root, VeilClientWindow *client)
+{
+	if (dpy == NULL || client == NULL || client->xid == None)
+	{
+		return;
+	}
+
+	client->frameTop = 0;
+	unsigned long *extData = NULL;
+	unsigned long extCount = 0;
+	if (veilX11GetCardinals(dpy, client->xid, veilX11InternAtom(dpy, "_NET_FRAME_EXTENTS"), &extData, &extCount))
+	{
+		if (extCount >= 3 && (long)extData[2] > 0)
+		{
+			client->frameTop = (int)extData[2];
+		}
+		XFree(extData);
+	}
+
+	Window rootRet = None;
+	Window parentRet = None;
+	Window *children = NULL;
+	unsigned int childCount = 0;
+	if (XQueryTree(dpy, client->xid, &rootRet, &parentRet, &children, &childCount))
+	{
+		if (children != NULL)
+		{
+			XFree(children);
+		}
+		if (parentRet != None && parentRet != root)
+		{
+			if (client->frameXid != parentRet)
+			{
+				client->frameXid = parentRet;
+				XWindowAttributes fAttrs;
+				if (XGetWindowAttributes(dpy, parentRet, &fAttrs))
+				{
+					long wantMask = fAttrs.your_event_mask | StructureNotifyMask;
+					if (wantMask != fAttrs.your_event_mask)
+					{
+						XSelectInput(dpy, parentRet, wantMask);
+					}
+				}
+			}
+		}
+		else
+		{
+			client->frameXid = None;
+		}
+	}
+}
+
 void veilX11RefreshWindows(VeilState *state)
 {
 	for (int i = 0; i < state->clientCount; i++)
@@ -375,6 +427,7 @@ void veilX11RefreshWindows(VeilState *state)
 		}
 
 		client->iconImage = readWindowIcon(state->display, win);
+		syncClientFrameAndExtents(state->display, state->root, client);
 
 		if (client->active)
 		{
@@ -428,6 +481,7 @@ void veilX11RefreshWindowGeometries(VeilState *state)
 			client->width = attrs.width;
 			client->height = attrs.height;
 			client->viewable = (attrs.map_state == IsViewable);
+			syncClientFrameAndExtents(state->display, state->root, client);
 		}
 		else
 		{
@@ -446,7 +500,7 @@ bool veilX11RefreshClientByWindow(VeilState *state, Window win)
 	VeilClientWindow *client = NULL;
 	for (int i = 0; i < state->clientCount; i++)
 	{
-		if (state->clients[i].xid == win)
+		if (state->clients[i].xid == win || state->clients[i].frameXid == win)
 		{
 			client = &state->clients[i];
 			break;
@@ -457,33 +511,35 @@ bool veilX11RefreshClientByWindow(VeilState *state, Window win)
 		return false;
 	}
 
+	Window clientWin = client->xid;
 	Atom netWmState = veilX11InternAtom(state->display, "_NET_WM_STATE");
 	Atom stateHidden = veilX11InternAtom(state->display, "_NET_WM_STATE_HIDDEN");
 	Atom stateMaxHorz = veilX11InternAtom(state->display, "_NET_WM_STATE_MAXIMIZED_HORZ");
 	Atom stateMaxVert = veilX11InternAtom(state->display, "_NET_WM_STATE_MAXIMIZED_VERT");
 	Atom stateFullscreen = veilX11InternAtom(state->display, "_NET_WM_STATE_FULLSCREEN");
 
-	client->minimized = veilX11HasAtomInProperty(state->display, win, netWmState, stateHidden);
-	client->fullscreen = veilX11HasAtomInProperty(state->display, win, netWmState, stateFullscreen);
-	bool maxH = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxHorz);
-	bool maxV = veilX11HasAtomInProperty(state->display, win, netWmState, stateMaxVert);
+	client->minimized = veilX11HasAtomInProperty(state->display, clientWin, netWmState, stateHidden);
+	client->fullscreen = veilX11HasAtomInProperty(state->display, clientWin, netWmState, stateFullscreen);
+	bool maxH = veilX11HasAtomInProperty(state->display, clientWin, netWmState, stateMaxHorz);
+	bool maxV = veilX11HasAtomInProperty(state->display, clientWin, netWmState, stateMaxVert);
 	Atom snappedAtom = veilX11InternAtom(state->display, "_GELLIUM_WM_SNAPPED");
-	bool hasSnapped = hasCardinalFlag(state->display, win, snappedAtom);
+	bool hasSnapped = hasCardinalFlag(state->display, clientWin, snappedAtom);
 	client->maximized = !client->fullscreen && maxH && maxV;
 	client->snapped = !client->fullscreen && (maxV || hasSnapped);
 
 	XWindowAttributes attrs;
-	if (XGetWindowAttributes(state->display, win, &attrs))
+	if (XGetWindowAttributes(state->display, clientWin, &attrs))
 	{
 		Window child = None;
 		int rx = 0;
 		int ry = 0;
-		XTranslateCoordinates(state->display, win, state->root, 0, 0, &rx, &ry, &child);
+		XTranslateCoordinates(state->display, clientWin, state->root, 0, 0, &rx, &ry, &child);
 		client->x = rx;
 		client->y = ry;
 		client->width = attrs.width;
 		client->height = attrs.height;
 		client->viewable = (attrs.map_state == IsViewable);
+		syncClientFrameAndExtents(state->display, state->root, client);
 	}
 	else
 	{
@@ -492,7 +548,7 @@ bool veilX11RefreshClientByWindow(VeilState *state, Window win)
 
 	if (client->active)
 	{
-		readWindowTitle(state->display, win, client->title, (int)sizeof(client->title));
+		readWindowTitle(state->display, clientWin, client->title, (int)sizeof(client->title));
 		if (client->title[0] != '\0')
 		{
 			snprintf(state->activeTitle, sizeof(state->activeTitle), "%s", client->title);

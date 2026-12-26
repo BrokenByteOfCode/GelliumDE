@@ -15,6 +15,7 @@
 #include "services/system/veilSystem.h"
 #include "services/system/veilKeyboard.h"
 #include "services/x11/veilX11.h"
+#include "utils/veilEventBus.h"
 #include "utils/veilExec.h"
 
 #include <X11/Xatom.h>
@@ -299,6 +300,7 @@ static const char *activeWinLabel(const VeilState *state)
 
 void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, char *replyOut, int replySize)
 {
+	VeilBusEventKind busKind = VEIL_BUS_LAYOUT_TOGGLE;
 	veilX11UpdatePointer(state);
 	int mon = state->cursorMonitorIndex;
 	const char *monName = (mon >= 0 && mon < state->monitorCount) ? state->monitors[mon].name : "primary";
@@ -423,25 +425,28 @@ void veilIpcDispatch(VeilState *state, const char *cmd, VeilResumeFn onResume, c
 			snprintf(replyOut, (size_t)replySize, "Failed to apply keyboard layouts");
 		}
 	}
-	else if (strcmp(cmd, "layout-toggle") == 0)
+	else if (veilEventBusParse(cmd, &busKind))
 	{
-		veilKeyboardLayoutToggle(state);
-		snprintf(replyOut, (size_t)replySize, "Keyboard layout toggled");
-	}
-	else if (strcmp(cmd, "layout-gesture-start") == 0)
-	{
-		veilKeyboardLayoutGestureStart(state);
-		snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture started");
-	}
-	else if (strcmp(cmd, "layout-gesture-next") == 0)
-	{
-		veilKeyboardLayoutGestureNext(state);
-		snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture next");
-	}
-	else if (strcmp(cmd, "layout-gesture-end") == 0)
-	{
-		veilKeyboardLayoutGestureEnd(state);
-		snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture ended");
+		if (busKind == VEIL_BUS_LAYOUT_TOGGLE)
+		{
+			veilKeyboardLayoutToggle(state);
+			snprintf(replyOut, (size_t)replySize, "Keyboard layout toggled");
+		}
+		else if (busKind == VEIL_BUS_LAYOUT_GESTURE_START)
+		{
+			veilKeyboardLayoutGestureStart(state);
+			snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture started");
+		}
+		else if (busKind == VEIL_BUS_LAYOUT_GESTURE_NEXT)
+		{
+			veilKeyboardLayoutGestureNext(state);
+			snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture next");
+		}
+		else if (busKind == VEIL_BUS_LAYOUT_GESTURE_END)
+		{
+			veilKeyboardLayoutGestureEnd(state);
+			snprintf(replyOut, (size_t)replySize, "Keyboard layout gesture ended");
+		}
 	}
 	else if (strcmp(cmd, "resume-refresh") == 0)
 	{

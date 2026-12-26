@@ -61,5 +61,6 @@ bool veilRenderTargetEnd(VeilRenderTarget *target, VeilCanvas *canvas);
 int veilRenderTargetWidth(const VeilRenderTarget *target);
 int veilRenderTargetHeight(const VeilRenderTarget *target);
 VeilRenderBackend veilRenderTargetBackend(const VeilRenderTarget *target);
+VeilImage *veilCanvasRasterizeToImage(const VeilCanvas *canvas);
 
 #endif

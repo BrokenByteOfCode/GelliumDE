@@ -198,14 +198,16 @@ void wmEwmhInit(WmState *state)
 	wmEwmhPublishCurrentDesktop(state);
 	wmEwmhPublishWorkarea(state);
 	wmEwmhPublishClientList(state);
-	wmEwmhPublishActiveWindow(state);
 }
 
-void wmEwmhShutdown(WmState *state)
+void wmEwmhShutdown(WmState *state, bool preserveActiveWindow)
 {
 	Display *dpy = state->display;
 	XDeleteProperty(dpy, state->root, state->atoms.netSupportingWmCheck);
-	XDeleteProperty(dpy, state->root, state->atoms.netActiveWindow);
+	if (!preserveActiveWindow)
+	{
+		XDeleteProperty(dpy, state->root, state->atoms.netActiveWindow);
+	}
 	XDeleteProperty(dpy, state->root, state->atoms.netClientList);
 	XDeleteProperty(dpy, state->root, state->atoms.netClientListStacking);
 	if (state->checkWin != None)

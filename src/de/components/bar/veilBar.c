@@ -65,32 +65,62 @@ static bool shouldShowOnMonitor(const VeilState *state, int monitorIndex)
 	return monitorIndex == state->activeMonitorIndex;
 }
 
-static bool hasMaximizedWindowOnMonitor(const VeilState *state, int monitorIndex)
+static double computeBarDockTarget(const VeilState *state, int monitorIndex, int barWidth, int barHeight)
 {
 	if (state == NULL || monitorIndex < 0 || monitorIndex >= state->monitorCount)
 	{
-		return false;
+		return 0.0;
+	}
+	if (barWidth < 600)
+	{
+		return 1.0;
 	}
 	const VeilMonitor *mon = &state->monitors[monitorIndex];
 	if (veilIpcIsLocatorOpen((VeilState *)state) && veilIpcLocatorMonitor((VeilState *)state) == monitorIndex)
 	{
-		return true;
+		return 1.0;
 	}
+	double s = (state->uiScale > 0.1) ? state->uiScale : 1.0;
+	double dockBottom = (double)mon->y + (double)barHeight * s;
+	double reactBand = ((double)BAR_FLOAT_MARGIN_Y + 52.0) * s;
+	double best = 0.0;
+
 	for (int i = 0; i < state->clientCount; i++)
 	{
 		const VeilClientWindow *c = &state->clients[i];
-		if (!c->viewable || c->minimized || (!c->maximized && !c->snapped) || c->fullscreen)
+		if (!c->viewable || c->minimized)
 		{
 			continue;
 		}
-		int cx = c->x + c->width / 2;
-		int cy = c->y + c->height / 2;
-		if (cx >= mon->x && cx < mon->x + mon->width && cy >= mon->y && cy < mon->y + mon->height)
+		if (c->x + c->width <= mon->x + 4 || c->x >= mon->x + mon->width - 4)
 		{
-			return true;
+			continue;
+		}
+		int winTopPx = c->y - c->frameTop;
+		if (c->y + c->height <= mon->y || winTopPx >= mon->y + mon->height)
+		{
+			continue;
+		}
+		if (c->fullscreen || c->maximized || c->snapped)
+		{
+			return 1.0;
+		}
+		double dist = (double)winTopPx - dockBottom;
+		if (dist <= 0.0)
+		{
+			return 1.0;
+		}
+		if (dist < reactBand)
+		{
+			double u = 1.0 - dist / reactBand;
+			double ratio = u * u * (3.0 - 2.0 * u);
+			if (ratio > best)
+			{
+				best = ratio;
+			}
 		}
 	}
-	return false;
+	return best;
 }
 
 void veilBarRebuild(VeilState *state)
@@ -122,8 +152,8 @@ void veilBarRebuild(VeilState *state)
 		bar->revealing = false;
 		bar->lastMoveY = mon->y;
 		bar->lastOpacityCard = 0xFFFFFFFFUL;
-		double initDock = (bar->width < 600 || hasMaximizedWindowOnMonitor(state, i)) ? 1.0 : 0.0;
-		veilSpringInit(&bar->dockSpring, initDock, 580.0, 34.0);
+		double initDock = computeBarDockTarget(state, i, bar->width, bar->height);
+		veilSpringInit(&bar->dockSpring, initDock, 260.0, 18.0);
 
 		long mask = ExposureMask | ButtonPressMask | PointerMotionMask | LeaveWindowMask | StructureNotifyMask;
 		bar->win = veilX11CreateArgbWindow(
@@ -333,7 +363,7 @@ bool veilBarUpdate(VeilState *state, double dt)
 	for (int i = 0; i < gBarCount; i++)
 	{
 		BarInstance *bar = &gBars[i];
-		bar->dockSpring.target = (bar->width < 600 || hasMaximizedWindowOnMonitor(state, bar->monitorIndex)) ? 1.0 : 0.0;
+		bar->dockSpring.target = computeBarDockTarget(state, bar->monitorIndex, bar->width, bar->height);
 		if (veilSpringStep(&bar->dockSpring, dt, state->config.reducedMotion))
 		{
 			veilBarRenderInstance(state, bar, gBarCount);
@@ -518,9 +548,9 @@ bool veilBarHandleEvent(VeilState *state, const XEvent *ev)
 		}
 		else if (btn == Button1)
 		{
-			if (hb->kind == BAR_HIT_LOGO && gBarCallbacks.onOpenSettings != NULL)
+			if (hb->kind == BAR_HIT_LOGO && gBarCallbacks.onToggleControl != NULL)
 			{
-				gBarCallbacks.onOpenSettings(state, bar->monitorIndex);
+				gBarCallbacks.onToggleControl(state, bar->monitorIndex);
 			}
 			else if (hb->kind == BAR_HIT_SEARCH)
 			{

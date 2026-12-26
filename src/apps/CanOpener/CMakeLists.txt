@@ -1,6 +1,7 @@
 add_executable(gellium-canopener
 	main.c
 	core/canOpenerCore.c
+	core/canOpenerFilter.c
 	ui/canOpenerRender.c
 	ui/canOpenerMenu.c
 	input/canOpenerWindow.c

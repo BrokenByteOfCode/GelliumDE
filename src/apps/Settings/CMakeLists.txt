@@ -41,6 +41,10 @@ add_executable(gellium-settings
 	tabs/general/veilSettingsAboutText.c
 	tabs/sound/veilSettingsSound.c
 	tabs/sound/veilSettingsSoundInput.c
+	tabs/network/veilSettingsNetworkBackend.c
+	tabs/network/veilSettingsNetworkAltBackends.c
+	tabs/network/veilSettingsNetwork.c
+	tabs/network/veilSettingsNetworkInput.c
 )
 target_compile_definitions(gellium-settings PRIVATE
 	GELLIUM_LANGUAGE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/gellium/language"
@@ -49,6 +53,8 @@ target_compile_definitions(gellium-settings PRIVATE
 	GELLIUM_SOURCE_ICONS_DIR="${CMAKE_SOURCE_DIR}/data/icons"
 	GELLIUM_CANOPENER_BIN="${CMAKE_INSTALL_FULL_BINDIR}/gellium-canopener"
 	GELLIUM_CANOPENER_BUILD_BIN="${CMAKE_BINARY_DIR}/gellium-canopener"
+	GELLIUM_SUDOFICY_BIN="${CMAKE_INSTALL_FULL_BINDIR}/gellium-sudoficy"
+	GELLIUM_SUDOFICY_BUILD_BIN="${CMAKE_BINARY_DIR}/gellium-sudoficy"
 )
 target_include_directories(gellium-settings PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}"
@@ -59,6 +65,7 @@ target_include_directories(gellium-settings PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/keyboard"
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/general"
 	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/sound"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tabs/network"
 	"${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(gellium-settings PRIVATE

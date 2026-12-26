@@ -48,6 +48,7 @@ static const SearchCatalogItem kCatalog[] = {
 	{ "Display Brightness", "backlight screen dim power", TAB_POWER, VEIL_ICON_BOLT },
 	{ "Screen Off & Sleep", "suspend blank timeout power", TAB_POWER, VEIL_ICON_BOLT },
 	{ "Sound & Volume", "audio output input microphone streams", TAB_SOUND, VEIL_ICON_VOLUME_HIGH },
+	{ "Network", "wifi ethernet internet networkmanager nmcli ip saved connections", TAB_NETWORK, VEIL_ICON_WIFI },
 	{ "Language", "locale translation english ukrainian belarusian", TAB_LANGUAGE, VEIL_ICON_GLOBE },
 	{ "About System", "version hardware os environment licenses", TAB_ABOUT, VEIL_ICON_INFO }
 };
@@ -82,6 +83,8 @@ static const char *tabTitleForSearch(SettingsTab tab)
 			return "Power";
 		case TAB_SOUND:
 			return "Sound";
+		case TAB_NETWORK:
+			return "Network";
 		case TAB_LANGUAGE:
 			return "Language";
 		case TAB_ABOUT:

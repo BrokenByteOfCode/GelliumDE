@@ -13,6 +13,7 @@ add_executable(gellium-file-manager
 	ui/fileManagerRibbon.c
 	ui/fileManagerInfoModal.c
 	input/fileManagerActions.c
+	input/fileManagerDrag.c
 	input/fileManagerWindow.c
 	input/fileManagerInput.c
 )

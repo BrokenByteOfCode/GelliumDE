@@ -12,11 +12,17 @@ void veilInputInit(VeilInput *in, VeilInputStyle style, const char *placeholder)
 
 	memset(in, 0, sizeof(*in));
 	in->style = style;
+	in->animFlags = VEIL_INPUT_ANIM_NONE;
+	in->maskChar = '\0';
 	in->maxLength = VEIL_INPUT_MAX - 1;
 	in->showClearButton = true;
 	in->fontSize = style == VEIL_INPUT_STYLE_HERO ? 15.0 : 12.5;
 	in->caretVisible = true;
+	in->caretAlpha = 1.0;
 	veilSpringInit(&in->focusSpring, 0.0, 480.0, 32.0);
+	veilSpringInit(&in->caretXSpring, 0.0, 620.0, 42.0);
+	veilSpringInit(&in->scrollSpring, 0.0, 460.0, 36.0);
+	veilSpringInit(&in->shakeSpring, 0.0, 900.0, 16.0);
 	if (placeholder != NULL)
 	{
 		snprintf(in->placeholder, sizeof(in->placeholder), "%s", placeholder);
@@ -72,6 +78,10 @@ void veilInputSetText(VeilInput *in, const char *text)
 	{
 		veilInputSyncScroll(in, in->lastWidth);
 	}
+	in->scrollSpring.value = in->scrollX;
+	in->scrollSpring.target = in->scrollX;
+	in->scrollSpring.velocity = 0.0;
+	in->caretSpringReady = false;
 }
 
 void veilInputSetPlaceholder(VeilInput *in, const char *placeholder)
@@ -117,6 +127,65 @@ void veilInputSetLeadingIcon(VeilInput *in, bool enabled, VeilIconKind icon)
 
 	in->hasLeadingIcon = enabled;
 	in->leadingIcon = icon;
+}
+
+void veilInputSetAnimFlags(VeilInput *in, unsigned int flags)
+{
+	if (in == NULL)
+	{
+		return;
+	}
+
+	in->animFlags = flags;
+	double curX = veilInputMeasurePrefix(in, in->cursor);
+	in->caretXSpring.value = curX;
+	in->caretXSpring.target = curX;
+	in->caretXSpring.velocity = 0.0;
+	in->caretSpringReady = true;
+	in->scrollSpring.value = in->scrollX;
+	in->scrollSpring.target = in->scrollX;
+	in->scrollSpring.velocity = 0.0;
+}
+
+void veilInputSetMaskChar(VeilInput *in, char maskChar)
+{
+	if (in == NULL)
+	{
+		return;
+	}
+
+	in->maskChar = maskChar;
+	in->caretSpringReady = false;
+	if (in->lastWidth > 20.0)
+	{
+		veilInputSyncScroll(in, in->lastWidth);
+	}
+}
+
+void veilInputTriggerPulse(VeilInput *in, double strength)
+{
+	if (in == NULL || (in->animFlags & VEIL_INPUT_ANIM_PULSE) == 0)
+	{
+		return;
+	}
+
+	double clamped = veilClamp(strength, 0.0, 1.0);
+	if (clamped > in->editPulse)
+	{
+		in->editPulse = clamped;
+	}
+}
+
+void veilInputTriggerShake(VeilInput *in, double amplitude)
+{
+	if (in == NULL || (in->animFlags & VEIL_INPUT_ANIM_ERROR_SHAKE) == 0)
+	{
+		return;
+	}
+
+	in->shakeSpring.target = 0.0;
+	in->shakeSpring.velocity = amplitude * 34.0;
+	in->errorFlash = 1.0;
 }
 
 void veilInputSetFocus(VeilInput *in, bool focused, double nowSec, bool reducedMotion)
@@ -199,7 +268,7 @@ VeilInputAction veilInputHandleKey(
 				{
 					veilInputSyncScroll(in, in->lastWidth);
 				}
-				veilInputResetCaretTimer(in, nowSec);
+				veilInputNotifyEdit(in, nowSec);
 				return VEIL_INPUT_ACTION_CHANGED;
 			}
 			return VEIL_INPUT_ACTION_NONE;
@@ -214,7 +283,7 @@ VeilInputAction veilInputHandleKey(
 				{
 					veilInputSyncScroll(in, in->lastWidth);
 				}
-				veilInputResetCaretTimer(in, nowSec);
+				veilInputNotifyEdit(in, nowSec);
 				return VEIL_INPUT_ACTION_CHANGED;
 			}
 			return VEIL_INPUT_ACTION_NONE;

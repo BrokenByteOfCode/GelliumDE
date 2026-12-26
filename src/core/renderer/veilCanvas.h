@@ -38,6 +38,7 @@ typedef struct
 	float v0;
 	float u1;
 	float v1;
+	float angleRad;
 	VeilColor color0;
 	VeilColor color1;
 	VeilClipRect clip;
@@ -81,6 +82,7 @@ void veilCanvasStrokeCircle(VeilCanvas *canvas, double cx, double cy, double r, 
 void veilCanvasStrokeArc(VeilCanvas *canvas, double cx, double cy, double r, double startAngle, double endAngle, double lineWidth, VeilColor stroke);
 void veilCanvasLine(VeilCanvas *canvas, double x0, double y0, double x1, double y1, double lineWidth, VeilColor color);
 void veilCanvasImage(VeilCanvas *canvas, const VeilImage *img, double x, double y, double w, double h, double radius, double alpha);
+void veilCanvasImageRotated(VeilCanvas *canvas, const VeilImage *img, double x, double y, double w, double h, double radius, double alpha, double angleRad);
 void veilCanvasImageSub(VeilCanvas *canvas, const VeilImage *img, double u0, double v0, double u1, double v1, double x, double y, double w, double h, double radius, double alpha);
 void veilCanvasText(VeilCanvas *canvas, const char *family, double size, bool bold, VeilColor color, double x, double y, const char *text);
 void veilCanvasTextEllipsized(VeilCanvas *canvas, const char *family, double size, bool bold, VeilColor color, double x, double y, double maxWidth, const char *text);

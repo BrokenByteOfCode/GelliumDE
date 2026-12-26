@@ -51,7 +51,16 @@ void main()
 	}
 
 	vec2 pos = mix(boxMin, boxMax, corner);
-	vec2 ndc = (pos / pc.viewport) * 2.0 - 1.0;
+	vec2 screenPos = pos;
+	if (abs(inStyle.w) > 0.0001 && abs(kind - 4.0) < 0.25)
+	{
+		vec2 center = inRect.xy + inRect.zw * 0.5;
+		vec2 local = pos - center;
+		float ca = cos(inStyle.w);
+		float sa = sin(inStyle.w);
+		screenPos = center + vec2(local.x * ca - local.y * sa, local.x * sa + local.y * ca);
+	}
+	vec2 ndc = (screenPos / pc.viewport) * 2.0 - 1.0;
 
 	gl_Position = vec4(ndc, 0.0, 1.0);
 	fragPos = pos;

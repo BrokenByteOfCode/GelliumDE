@@ -91,7 +91,7 @@ int veilSettingsDisplaysHitBarToggle(double cx, double innerW, double ly, double
 	{
 		return -1;
 	}
-	double ry = DISP_BAR_Y + 148.0;
+	double ry = DISP_BAR_Y + 206.0;
 	for (int i = 0; i < 4; i++)
 	{
 		double top = ry + (double)i * 46.0;
@@ -112,10 +112,16 @@ void veilSettingsDisplaysInit(void)
 	gDisp.dispDrag = DISP_DRAG_NONE;
 	gDisp.hoveredBtn = -1;
 	gDisp.hoveredBarToggle = -1;
+	gDisp.dragBarToggleIdx = -1;
 	gDisp.dragMoved = false;
 	veilSpringInit(&gDisp.enableSpring, 1.0, 520.0, 29.0);
 	veilSpringInit(&gDisp.rotSpring, 0.0, 460.0, 28.0);
 	veilSpringInit(&gDisp.barPlaceSpring, 0.0, 460.0, 28.0);
+	veilSpringInit(&gDisp.barLogoSpring, 0.0, 460.0, 28.0);
+	for (int i = 0; i < 4; i++)
+	{
+		veilSpringInit(&gDisp.barToggleSpring[i], 0.0, 520.0, 29.0);
+	}
 }
 
 void veilSettingsDisplaysReset(void)
@@ -146,6 +152,11 @@ void veilSettingsDisplaysSyncAnim(const VeilState *state)
 	veilSpringInit(&gDisp.enableSpring, en, 520.0, 29.0);
 	veilSpringInit(&gDisp.rotSpring, rot, 460.0, 28.0);
 	veilSpringInit(&gDisp.barPlaceSpring, (double)state->config.barPlacement, 460.0, 28.0);
+	veilSpringInit(&gDisp.barLogoSpring, (double)state->config.barLogoSide, 460.0, 28.0);
+	veilSpringInit(&gDisp.barToggleSpring[0], state->config.clock24Hour ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&gDisp.barToggleSpring[1], state->config.clockShowSeconds ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&gDisp.barToggleSpring[2], state->config.barShowDate ? 1.0 : 0.0, 520.0, 29.0);
+	veilSpringInit(&gDisp.barToggleSpring[3], state->config.barShowActiveApp ? 1.0 : 0.0, 520.0, 29.0);
 }
 
 bool veilSettingsDisplaysUpdate(const VeilState *state, double dt)
@@ -156,6 +167,11 @@ bool veilSettingsDisplaysUpdate(const VeilState *state, double dt)
 		gDisp.rotSpring.target = (double)gDisp.plan.outputs[gDisp.plan.selectedIndex].rotation;
 	}
 	gDisp.barPlaceSpring.target = (double)state->config.barPlacement;
+	gDisp.barLogoSpring.target = (double)state->config.barLogoSide;
+	gDisp.barToggleSpring[0].target = state->config.clock24Hour ? 1.0 : 0.0;
+	gDisp.barToggleSpring[1].target = state->config.clockShowSeconds ? 1.0 : 0.0;
+	gDisp.barToggleSpring[2].target = state->config.barShowDate ? 1.0 : 0.0;
+	gDisp.barToggleSpring[3].target = state->config.barShowActiveApp ? 1.0 : 0.0;
 
 	bool reduced = state->config.reducedMotion;
 	bool active = false;
@@ -170,6 +186,17 @@ bool veilSettingsDisplaysUpdate(const VeilState *state, double dt)
 	if (gDisp.dispDrag != DISP_DRAG_BAR_PLACE)
 	{
 		active |= veilSpringStep(&gDisp.barPlaceSpring, dt, reduced);
+	}
+	if (gDisp.dispDrag != DISP_DRAG_BAR_LOGO)
+	{
+		active |= veilSpringStep(&gDisp.barLogoSpring, dt, reduced);
+	}
+	for (int i = 0; i < 4; i++)
+	{
+		if (!(gDisp.dispDrag == DISP_DRAG_BAR_TOGGLE && gDisp.dragBarToggleIdx == i))
+		{
+			active |= veilSpringStep(&gDisp.barToggleSpring[i], dt, reduced);
+		}
 	}
 	if (gDisp.menu.openMenu != DISP_MENU_NONE)
 	{
@@ -309,19 +336,23 @@ static void renderTopBarCard(VeilCanvas *c, const VeilState *state, double cx, d
 	static const char *barOpts[3] = { "All Monitors", "Primary Only", "Active Monitor" };
 	veilDrawSegmentedControl(c, t, ix, cy + 55.0, iw, 34.0, barOpts, 3, gDisp.barPlaceSpring.value, gDisp.barPlaceSpring.velocity, false, true);
 
+	veilDrawText(c, t->fontFamily, 11.5, true, t->textSecondary, ix, cy + 107.0, "Logo Position");
+	static const char *logoOpts[2] = { "Left", "Right" };
+	veilDrawSegmentedControl(c, t, ix, cy + 115.0, iw, 34.0, logoOpts, 2, gDisp.barLogoSpring.value, gDisp.barLogoSpring.velocity, false, true);
+
 	char bhStr[32];
 	snprintf(bhStr, sizeof(bhStr), "%d px", state->config.barHeight);
-	veilDrawText(c, t->fontFamily, 11.5, true, t->textSecondary, ix, cy + 109.0, "Bar Height");
+	veilDrawText(c, t->fontFamily, 11.5, true, t->textSecondary, ix, cy + 167.0, "Bar Height");
 	double bw = veilDrawMeasureText(c, t->fontFamily, 12.0, true, bhStr);
-	veilDrawText(c, t->fontFamily, 12.0, true, t->textPrimary, ix + iw - bw, cy + 109.0, bhStr);
-	veilDrawSlider(c, t, ix, cy + 116.0, iw, 22.0, (double)(state->config.barHeight - 26) / 18.0);
+	veilDrawText(c, t->fontFamily, 12.0, true, t->textPrimary, ix + iw - bw, cy + 167.0, bhStr);
+	veilDrawSlider(c, t, ix, cy + 174.0, iw, 22.0, (double)(state->config.barHeight - 26) / 18.0);
 
-	double ry = cy + 146.0;
+	double ry = cy + 204.0;
 	veilUiDrawDivider(c, t, ix, ry, iw);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 2.0, cw, 44.0, "24-Hour Clock", NULL, state->config.clock24Hour ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 0, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 48.0, cw, 44.0, "Show Seconds", NULL, state->config.clockShowSeconds ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 1, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 94.0, cw, 44.0, "Show Date", NULL, state->config.barShowDate ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 2, true);
-	veilSettingsDrawToggleRow(c, t, cx, ry + 140.0, cw, 44.0, "Show Active App Title", NULL, state->config.barShowActiveApp ? 1.0 : 0.0, 0.0, gDisp.hoveredBarToggle == 3, false);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 2.0, cw, 44.0, "24-Hour Clock", NULL, gDisp.barToggleSpring[0].value, gDisp.barToggleSpring[0].velocity, gDisp.hoveredBarToggle == 0, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 48.0, cw, 44.0, "Show Seconds", NULL, gDisp.barToggleSpring[1].value, gDisp.barToggleSpring[1].velocity, gDisp.hoveredBarToggle == 1, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 94.0, cw, 44.0, "Show Date", NULL, gDisp.barToggleSpring[2].value, gDisp.barToggleSpring[2].velocity, gDisp.hoveredBarToggle == 2, true);
+	veilSettingsDrawToggleRow(c, t, cx, ry + 140.0, cw, 44.0, "Show Active App Title", NULL, gDisp.barToggleSpring[3].value, gDisp.barToggleSpring[3].velocity, gDisp.hoveredBarToggle == 3, false);
 }
 
 void veilSettingsDisplaysRender(VeilCanvas *c, VeilState *state, double cx, double cw, double winH)

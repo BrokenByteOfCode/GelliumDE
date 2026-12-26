@@ -182,6 +182,10 @@ bool canOpenerModelLoadDir(CanOpenerModel *model, const char *dirPath)
 		{
 			continue;
 		}
+		if (model->mode != CAN_OPENER_MODE_DIR && !isDir && model->filterCount > 0 && !canOpenerModelMatchesActiveFilter(model, ent->d_name))
+		{
+			continue;
+		}
 
 		if (model->entryCount >= model->entryCap)
 		{

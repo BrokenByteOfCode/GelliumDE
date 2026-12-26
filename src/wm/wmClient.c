@@ -123,6 +123,19 @@ void wmClientSetRect(WmState *state, WmClient *client, WmRect rect, bool clampHi
 	int prevW = client->w;
 	int prevH = client->h;
 
+	if (!client->fullscreen && !client->isDock && !client->isDesktop && state->monitorCount > 0)
+	{
+		int monIdx = wmLayoutMonitorAtPoint(
+			state->monitors,
+			state->monitorCount,
+			state->primaryMonitor,
+			rect.x + rect.w / 2,
+			rect.y + rect.h / 2
+		);
+		WmRect work = wmEwmhWorkAreaForMonitor(state, monIdx);
+		rect = wmLayoutClampTopStrut(rect, state->monitors, state->monitorCount, monIdx, work, false, top + bottom + 1);
+	}
+
 	client->x = rect.x;
 	client->y = rect.y;
 	client->w = rect.w;

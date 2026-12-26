@@ -5,6 +5,7 @@
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
 #include "veilSettingsSound.h"
+#include "veilSettingsNetwork.h"
 #include "services/x11/veilX11.h"
 #include "ui/x11/veilUiInputX11.h"
 
@@ -68,6 +69,10 @@ bool veilSettingsUpdate(VeilState *state, double dt)
 	{
 		active |= veilSettingsSoundUpdate(state, dt);
 	}
+	if (r->tab == TAB_NETWORK)
+	{
+		active |= veilSettingsNetworkUpdate(state, dt);
+	}
 	if (r->tab == TAB_LANGUAGE)
 	{
 		active |= veilSettingsLanguageUpdate(state, dt);
@@ -97,6 +102,7 @@ void veilSettingsClose(VeilState *state)
 	veilSettingsLanguageReset();
 	veilSettingsPowerReset();
 	veilSettingsSoundReset();
+	veilSettingsNetworkReset();
 	veilSettingsAboutReset();
 
 	if (r->win != None && state->display != NULL)
@@ -233,6 +239,10 @@ void veilSettingsOpen(VeilState *state, int monitorIndex)
 	if (r->tab == TAB_SOUND)
 	{
 		veilSettingsSoundRefresh(state);
+	}
+	if (r->tab == TAB_NETWORK)
+	{
+		veilSettingsNetworkRefresh(state);
 	}
 	veilSettingsKeyboardReset();
 	veilSettingsShortcutsReset();
@@ -385,6 +395,13 @@ static void handleMotionNotify(VeilState *state, const XEvent *ev)
 		double cw = 0.0;
 		veilSettingsComputeContentArea(&cx, &cw);
 		needRedraw |= veilSettingsSoundMouseMove(state, cx, cw, ch, mx, localY);
+	}
+	else if (r->tab == TAB_NETWORK)
+	{
+		double cx = 0.0;
+		double cw = 0.0;
+		veilSettingsComputeContentArea(&cx, &cw);
+		needRedraw |= veilSettingsNetworkMouseMove(state, cx, cw, ch, mx, localY);
 	}
 	else if (r->tab == TAB_WALLPAPER)
 	{
@@ -559,6 +576,16 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 		return true;
 	}
 
+	if (r->tab == TAB_NETWORK && (ev->xbutton.button == Button4 || ev->xbutton.button == Button5))
+	{
+		int dir = ev->xbutton.button == Button4 ? -1 : 1;
+		if (veilSettingsNetworkScroll(state, (double)r->winH, dir) && state->config.reducedMotion)
+		{
+			veilSettingsRender(state);
+		}
+		return true;
+	}
+
 	if (ev->xbutton.button == 8)
 	{
 		if (veilSettingsNavigateBack(state))
@@ -629,6 +656,7 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 				veilSettingsLanguageReset();
 				veilSettingsPowerReset();
 				veilSettingsSoundReset();
+	veilSettingsNetworkReset();
 				veilSettingsAboutReset();
 				if (r->tab == TAB_DISPLAYS)
 				{
@@ -637,6 +665,10 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 				else if (r->tab == TAB_SOUND)
 				{
 					veilSettingsSoundRefresh(state);
+				}
+				else if (r->tab == TAB_NETWORK)
+				{
+					veilSettingsNetworkRefresh(state);
 				}
 				else if (r->tab == TAB_LANGUAGE)
 				{
@@ -669,6 +701,7 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 				veilSettingsLanguageReset();
 				veilSettingsPowerReset();
 				veilSettingsSoundReset();
+	veilSettingsNetworkReset();
 				veilSettingsAboutReset();
 				if (r->tab == TAB_DISPLAYS)
 				{
@@ -677,6 +710,10 @@ static bool handleButtonPress(VeilState *state, const XEvent *ev, double nowSec)
 				else if (r->tab == TAB_SOUND)
 				{
 					veilSettingsSoundRefresh(state);
+				}
+				else if (r->tab == TAB_NETWORK)
+				{
+					veilSettingsNetworkRefresh(state);
 				}
 				else if (r->tab == TAB_LANGUAGE)
 				{
@@ -809,6 +846,10 @@ bool veilSettingsHandleEvent(VeilState *state, const XEvent *ev)
 			{
 				veilSettingsSoundMouseUp(state);
 			}
+			if (r->tab == TAB_NETWORK)
+			{
+				veilSettingsNetworkMouseUp(state);
+			}
 		}
 		if (r->tab == TAB_DISPLAYS)
 		{
@@ -864,6 +905,7 @@ void veilSettingsDestroy(VeilState *state)
 	veilSettingsCleanupWallpaperPicker();
 	veilSettingsWallpaperCleanup();
 	veilSettingsSoundShutdown();
+	veilSettingsNetworkShutdown();
 	if (r->target != NULL)
 	{
 		veilRenderTargetDestroy(r->target);

@@ -52,7 +52,11 @@ void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp 
 			veilCanvasSetAlpha(c, isCut ? fade * 0.55 : fade);
 			VeilColor bg = sel ? t->accent : (hov ? t->hoverSurface : t->controlSurface);
 			veilCanvasFillRect(c, cx, cy, lay->gridCellW, FM_GRID_H, t->radiusSmall, bg);
-			if (foc && !sel)
+			if (app->dropTargetRow == v)
+			{
+				veilCanvasFillStrokeRect(c, cx, cy, lay->gridCellW, FM_GRID_H, t->radiusSmall, veilColorAlpha(t->accent, 0.16), 2.0, t->accent);
+			}
+			else if (foc && !sel)
 			{
 				veilCanvasStrokeRect(c, cx, cy, lay->gridCellW, FM_GRID_H, t->radiusSmall, 1.4, t->accent);
 			}
@@ -96,6 +100,10 @@ void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp 
 
 			veilCanvasSetAlpha(c, isCut ? fade * 0.55 : fade);
 			veilUiDrawFileRowFrame(c, t, (VeilRect){ lay->listRect.x + 4.0, ry, rowW - 4.0, FM_ROW_H - 4.0 }, sel, foc, hov);
+			if (app->dropTargetRow == v)
+			{
+				veilCanvasFillStrokeRect(c, lay->listRect.x + 4.0, ry, rowW - 4.0, FM_ROW_H - 4.0, t->radiusSmall, veilColorAlpha(t->accent, 0.16), 2.0, t->accent);
+			}
 
 			VeilColor fg = sel ? t->accentText : t->textPrimary;
 			VeilColor subFg = sel ? t->accentText : t->textSecondary;
@@ -130,6 +138,11 @@ void fmRenderEntriesListAndGrid(VeilCanvas *c, const VeilTokens *t, const FmApp 
 
 	veilCanvasSetAlpha(c, 1.0);
 	veilCanvasPopClip(c);
+
+	if (app->dropTargetListBg)
+	{
+		veilCanvasStrokeRect(c, lay->listRect.x + 1.0, lay->listRect.y + 1.0, lay->listRect.w - 2.0, lay->listRect.h - 2.0, t->radiusMedium, 2.0, t->accent);
+	}
 
 	if (hasScroll)
 	{

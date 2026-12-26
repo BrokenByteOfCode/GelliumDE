@@ -119,6 +119,7 @@ installer_install()
 	installer_install_file "${BUILD_DIR}/gellium-canopener" "${BIN_DIR}/gellium-canopener" 0755
 	installer_install_file "${BUILD_DIR}/gellium-file-manager" "${BIN_DIR}/gellium-file-manager" 0755
 	installer_install_file "${BUILD_DIR}/gellium-locator" "${BIN_DIR}/gellium-locator" 0755
+	installer_install_file "${BUILD_DIR}/gellium-sudoficy" "${BIN_DIR}/gellium-sudoficy" 0755
 	if [[ -f "${BUILD_DIR}/gellium-urenium" ]]; then
 		installer_install_file "${BUILD_DIR}/gellium-urenium" "${BIN_DIR}/gellium-urenium" 0755
 	fi
@@ -235,6 +236,7 @@ installer_uninstall()
 		"${BIN_DIR}/gellium-canopener"
 		"${BIN_DIR}/gellium-file-manager"
 		"${BIN_DIR}/gellium-locator"
+		"${BIN_DIR}/gellium-sudoficy"
 		"${BIN_DIR}/gellium-urenium"
 		"${BIN_DIR%/bin}/lib/libcorban.so.0"
 		"${BIN_DIR%/bin}/lib/libcorban_x11.so.0"

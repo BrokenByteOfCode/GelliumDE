@@ -80,6 +80,25 @@ target_link_libraries(test_ui PRIVATE corban)
 target_compile_options(test_ui PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
 add_test(NAME ui_module COMMAND test_ui)
 
+add_executable(test_handler
+	unit/testHandler.c
+)
+target_link_libraries(test_handler PRIVATE handler_core)
+target_compile_options(test_handler PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME handler_core COMMAND test_handler)
+
+add_executable(test_network_settings
+	unit/testNetworkSettings.c
+	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network/veilSettingsNetworkBackend.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network/veilSettingsNetworkAltBackends.c"
+)
+target_include_directories(test_network_settings PRIVATE
+	"${CMAKE_SOURCE_DIR}/src/apps/Settings/tabs/network"
+)
+target_link_libraries(test_network_settings PRIVATE corban_base)
+target_compile_options(test_network_settings PRIVATE -Wall -Wextra ${GELLIUM_OPT_FLAG})
+add_test(NAME network_settings_parsers COMMAND test_network_settings)
+
 add_executable(test_i18n
 	unit/testI18n.c
 )
@@ -127,6 +146,7 @@ add_test(NAME snap_preview COMMAND test_snap_preview)
 add_executable(test_canopener
 	unit/testCanOpener.c
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerFilter.c"
 )
 target_include_directories(test_canopener PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener"
@@ -146,6 +166,7 @@ add_executable(test_file_manager
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerAutocomplete.c"
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager/core/fileManagerInfo.c"
 	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerCore.c"
+	"${CMAKE_SOURCE_DIR}/src/apps/CanOpener/core/canOpenerFilter.c"
 )
 target_include_directories(test_file_manager PRIVATE
 	"${CMAKE_SOURCE_DIR}/src/apps/FileManager"

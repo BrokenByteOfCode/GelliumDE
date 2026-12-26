@@ -277,7 +277,7 @@ void veilLayoutOverlayRender(VeilState *state)
 	double h = (double)gH;
 
 	veilCanvasClear(c, (VeilColor){ 0.0, 0.0, 0.0, 0.0 });
-	veilDrawGlassPanel(c, t, 0.0, 0.0, w, h, 16.0, veilColorAlpha(t->dockSurface, 0.92));
+	veilDrawGlassPanel(c, t, 0.0, 0.0, w, h, 16.0, t->panelSurface);
 	veilDrawText(c, t->fontFamily, 14.0, true, t->textPrimary, OVERLAY_PAD, 28.0, "Input Layout");
 	veilUiDrawDivider(c, t, OVERLAY_PAD, OVERLAY_HEADER_H - 6.0, w - 2.0 * OVERLAY_PAD);
 

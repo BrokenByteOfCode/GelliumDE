@@ -12,8 +12,8 @@
 #define DISP_CARD_Y 180.0
 #define DISP_CARD_H 228.0
 #define DISP_BAR_Y 420.0
-#define DISP_BAR_H 336.0
-#define DISP_TOTAL_H 768.0
+#define DISP_BAR_H 394.0
+#define DISP_TOTAL_H 826.0
 #define DISP_DD_H 34.0
 #define DISP_DD_ITEM_H 28.0
 #define DISP_DD_MAX_VISIBLE 8
@@ -60,7 +60,9 @@ typedef enum
 	DISP_DRAG_NONE = 0,
 	DISP_DRAG_ENABLE,
 	DISP_DRAG_ROT,
-	DISP_DRAG_BAR_PLACE
+	DISP_DRAG_BAR_PLACE,
+	DISP_DRAG_BAR_LOGO,
+	DISP_DRAG_BAR_TOGGLE
 } DispDragKind;
 
 typedef struct
@@ -72,6 +74,7 @@ typedef struct
 	DispDragKind dispDrag;
 	int hoveredBtn;
 	int hoveredBarToggle;
+	int dragBarToggleIdx;
 	double dragStartMouseX;
 	double dragLastMouseX;
 	double dragBaseVal;
@@ -79,6 +82,8 @@ typedef struct
 	VeilSpring enableSpring;
 	VeilSpring rotSpring;
 	VeilSpring barPlaceSpring;
+	VeilSpring barLogoSpring;
+	VeilSpring barToggleSpring[4];
 } VeilDispTabState;
 
 VeilDispTabState *veilSettingsDisplaysState(void);

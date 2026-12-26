@@ -54,7 +54,7 @@ bool veilSettingsDisplaysMouseDown(VeilState *state, double cx, double cw, doubl
 			d->dragLastMouseX = mx;
 			d->dragBaseVal = d->enableSpring.value;
 			d->dragMoved = false;
-			d->enableSpring.velocity = 2.8;
+			d->enableSpring.velocity = 6.5;
 			return true;
 		}
 
@@ -113,7 +113,17 @@ bool veilSettingsDisplaysMouseDown(VeilState *state, double cx, double cw, doubl
 			d->dragMoved = false;
 			return true;
 		}
-		double sliderY = DISP_BAR_Y + 114.0;
+		double logoY = DISP_BAR_Y + 115.0;
+		if (ly >= logoY && ly <= logoY + 34.0 && mx >= ix && mx <= ix + iw)
+		{
+			d->dispDrag = DISP_DRAG_BAR_LOGO;
+			d->dragStartMouseX = mx;
+			d->dragLastMouseX = mx;
+			d->dragBaseVal = d->barLogoSpring.value;
+			d->dragMoved = false;
+			return true;
+		}
+		double sliderY = DISP_BAR_Y + 172.0;
 		if (ly >= sliderY && ly <= sliderY + 28.0 && mx >= ix && mx <= ix + iw && barHeightDragOut != NULL)
 		{
 			*barHeightDragOut = 1;
@@ -121,30 +131,15 @@ bool veilSettingsDisplaysMouseDown(VeilState *state, double cx, double cw, doubl
 			return true;
 		}
 		int barToggle = veilSettingsDisplaysHitBarToggle(cx, innerW, ly, mx);
-		if (barToggle >= 0)
+		if (barToggle >= 0 && barToggle < 4)
 		{
-			if (barToggle == 0)
-			{
-				state->config.clock24Hour = !state->config.clock24Hour;
-			}
-			else if (barToggle == 1)
-			{
-				state->config.clockShowSeconds = !state->config.clockShowSeconds;
-			}
-			else if (barToggle == 2)
-			{
-				state->config.barShowDate = !state->config.barShowDate;
-			}
-			else if (barToggle == 3)
-			{
-				state->config.barShowActiveApp = !state->config.barShowActiveApp;
-			}
-			if (!veilConfigSave(&state->config))
-			{
-				fprintf(stderr, "gellium-settings: failed to save top bar toggle\n");
-			}
-			state->needsTopBarRebuild = true;
-			state->needsRedraw = true;
+			d->dispDrag = DISP_DRAG_BAR_TOGGLE;
+			d->dragBarToggleIdx = barToggle;
+			d->dragStartMouseX = mx;
+			d->dragLastMouseX = mx;
+			d->dragBaseVal = d->barToggleSpring[barToggle].value;
+			d->barToggleSpring[barToggle].velocity = 6.5;
+			d->dragMoved = false;
 			return true;
 		}
 	}
@@ -202,7 +197,7 @@ bool veilSettingsDisplaysMouseMove(VeilState *state, double cx, double cw, doubl
 		double raw = d->dragBaseVal + (mx - d->dragStartMouseX) / 22.0;
 		d->enableSpring.value = veilUiRubberBand(raw, 0.0, 1.0);
 		double sv = veilClamp(vel * 0.85, -9.0, 9.0);
-		d->enableSpring.velocity = fabs(sv) > 2.8 ? sv : (sv < 0.0 ? -2.8 : 2.8);
+		d->enableSpring.velocity = fabs(sv) > 6.5 ? sv : (sv < 0.0 ? -6.5 : 6.5);
 		return true;
 	}
 
@@ -233,6 +228,30 @@ bool veilSettingsDisplaysMouseMove(VeilState *state, double cx, double cw, doubl
 			d->barPlaceSpring.velocity = veilClamp(vel * 0.6, -12.0, 12.0);
 			return true;
 		}
+	}
+
+	if (d->dispDrag == DISP_DRAG_BAR_LOGO)
+	{
+		double ix = cx + 16.0;
+		double iw = innerW - 32.0;
+		double segW = (iw - 6.0) / 2.0;
+		if (d->dragMoved && segW > 1.0)
+		{
+			double raw = (mx - ix - 3.0 - segW * 0.5) / segW;
+			d->barLogoSpring.value = veilUiRubberBand(raw, 0.0, 1.0);
+			d->barLogoSpring.velocity = veilClamp(vel * 0.6, -12.0, 12.0);
+			return true;
+		}
+	}
+
+	if (d->dispDrag == DISP_DRAG_BAR_TOGGLE && d->dragBarToggleIdx >= 0 && d->dragBarToggleIdx < 4)
+	{
+		VeilSpring *sp = &d->barToggleSpring[d->dragBarToggleIdx];
+		double raw = d->dragBaseVal + (mx - d->dragStartMouseX) / 22.0;
+		sp->value = veilUiRubberBand(raw, 0.0, 1.0);
+		double sv = veilClamp(vel * 0.85, -9.0, 9.0);
+		sp->velocity = fabs(sv) > 6.5 ? sv : (sv < 0.0 ? -6.5 : 6.5);
+		return true;
 	}
 
 	(void)state;
@@ -299,6 +318,65 @@ bool veilSettingsDisplaysMouseUp(VeilState *state, double cx, double cw, double 
 				fprintf(stderr, "gellium-settings: failed to save bar placement\n");
 			}
 			state->needsLayoutRebuild = true;
+			state->needsRedraw = true;
+		}
+		return true;
+	}
+
+	if (kind == DISP_DRAG_BAR_LOGO)
+	{
+		double ix = cx + 16.0;
+		double iw = innerW - 32.0;
+		int idx = moved
+			? (int)veilClamp(floor(d->barLogoSpring.value + 0.5), 0.0, 1.0)
+			: veilUiSegmentedIndexFromX(ix, iw, 2, mx);
+		if ((VeilBarLogoSide)idx != state->config.barLogoSide)
+		{
+			state->config.barLogoSide = (VeilBarLogoSide)idx;
+			if (!veilConfigSave(&state->config))
+			{
+				fprintf(stderr, "gellium-settings: failed to save bar logo side\n");
+			}
+			state->needsTopBarRebuild = true;
+			state->needsRedraw = true;
+		}
+		return true;
+	}
+
+	if (kind == DISP_DRAG_BAR_TOGGLE && d->dragBarToggleIdx >= 0 && d->dragBarToggleIdx < 4)
+	{
+		int ti = d->dragBarToggleIdx;
+		d->dragBarToggleIdx = -1;
+		VeilSpring *sp = &d->barToggleSpring[ti];
+		bool cur = (ti == 0) ? state->config.clock24Hour
+			: (ti == 1) ? state->config.clockShowSeconds
+			: (ti == 2) ? state->config.barShowDate
+			: state->config.barShowActiveApp;
+		bool next = moved ? (sp->value >= 0.5) : !cur;
+		sp->velocity = 0.0;
+		if (next != cur)
+		{
+			if (ti == 0)
+			{
+				state->config.clock24Hour = next;
+			}
+			else if (ti == 1)
+			{
+				state->config.clockShowSeconds = next;
+			}
+			else if (ti == 2)
+			{
+				state->config.barShowDate = next;
+			}
+			else
+			{
+				state->config.barShowActiveApp = next;
+			}
+			if (!veilConfigSave(&state->config))
+			{
+				fprintf(stderr, "gellium-settings: failed to save top bar toggle\n");
+			}
+			state->needsTopBarRebuild = true;
 			state->needsRedraw = true;
 		}
 		return true;

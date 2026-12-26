@@ -158,6 +158,7 @@ void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double m
 	int prevRow = app->hoveredRow;
 	int prevBtn = app->hoveredBtn;
 	int prevNfBtn = app->hoveredNewFolderBtn;
+	bool prevFilter = app->hoveredFilter;
 	bool prevHid = app->hoveredHidden;
 	bool prevUp = app->hoveredUp;
 	bool prevNav = app->hoveredNavBtn;
@@ -166,6 +167,7 @@ void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double m
 	app->hoveredRow = -1;
 	app->hoveredBtn = -1;
 	app->hoveredNewFolderBtn = -1;
+	app->hoveredFilter = false;
 	app->hoveredHidden = false;
 	app->hoveredUp = false;
 	app->hoveredNavBtn = false;
@@ -220,6 +222,10 @@ void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double m
 				app->hoveredRow = idx;
 			}
 		}
+		if (lay.filterBtn.w > 24.0 && app->model.filterCount > 1 && veilUiRectContains(lay.filterBtn, mx, my))
+		{
+			app->hoveredFilter = true;
+		}
 		if (veilUiRectContains(lay.cancelBtn, mx, my))
 		{
 			app->hoveredBtn = 0;
@@ -240,7 +246,7 @@ void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double m
 		changed |= veilInputMouseMove(&app->newFolderInput, lay.newFolderInputRect, mx, my);
 	}
 	if (changed || prevPlace != app->hoveredPlace || prevRow != app->hoveredRow ||
-		prevBtn != app->hoveredBtn || prevNfBtn != app->hoveredNewFolderBtn ||
+		prevBtn != app->hoveredBtn || prevNfBtn != app->hoveredNewFolderBtn || prevFilter != app->hoveredFilter ||
 		prevHid != app->hoveredHidden || prevUp != app->hoveredUp || prevNav != app->hoveredNavBtn)
 	{
 		canOpenerRender(state, app);
@@ -264,7 +270,7 @@ void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double m
 		next = (veilInputCursorKindAt(&app->newFolderInput, lay.newFolderInputRect, mx, my) == 1) ? VEIL_CURSOR_HAND : VEIL_CURSOR_TEXT;
 	}
 	else if (app->hoveredPlace >= 0 || app->hoveredRow >= 0 || app->hoveredBtn >= 0 ||
-		app->hoveredNewFolderBtn >= 0 || app->hoveredHidden || app->hoveredUp || app->hoveredNavBtn)
+		app->hoveredNewFolderBtn >= 0 || app->hoveredFilter || app->hoveredHidden || app->hoveredUp || app->hoveredNavBtn)
 	{
 		next = VEIL_CURSOR_HAND;
 	}
@@ -351,6 +357,11 @@ void canOpenerHandleLeftClick(VeilState *state, CanOpenerApp *app, const XButton
 		return;
 	}
 
+	if (lay.filterBtn.w > 24.0 && app->model.filterCount > 1 && veilUiRectContains(lay.filterBtn, mx, my))
+	{
+		canOpenerOpenFilterMenu(state, app);
+		return;
+	}
 	if (veilUiRectContains(lay.cancelBtn, mx, my))
 	{
 		app->accepted = false;

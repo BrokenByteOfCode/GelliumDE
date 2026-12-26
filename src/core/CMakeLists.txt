@@ -35,8 +35,10 @@ add_library(corban_base STATIC
 	state/veilPlaces.c
 	state/veilTokens.c
 	utils/veilAnim.c
+	utils/veilEventBus.c
 	utils/veilExec.c
 	utils/veilLog.c
+	utils/veilRootExec.c
 	utils/veilWatchdog.c
 )
 target_include_directories(corban_base PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

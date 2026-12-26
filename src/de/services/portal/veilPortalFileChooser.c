@@ -15,6 +15,13 @@
 #define PORTAL_FILE_CHOOSER_IFACE "org.freedesktop.impl.portal.FileChooser"
 #define PORTAL_FC_MAX_URIS 256
 #define PORTAL_FC_URI_MAX 8192
+#define PORTAL_FC_MAX_FILTERS 16
+
+typedef struct
+{
+	char label[96];
+	char spec[1024];
+} FileChooserFilter;
 
 typedef struct
 {
@@ -25,7 +32,91 @@ typedef struct
 	char acceptLabel[64];
 	char currentDir[4096];
 	char currentName[256];
+	FileChooserFilter filters[PORTAL_FC_MAX_FILTERS];
+	int filterCount;
+	int activeFilter;
+	bool hasCurrentFilter;
+	FileChooserFilter currentFilter;
 } FileChooserRequest;
+
+static bool parsePortalFilterStruct(DBusMessageIter *structIter, FileChooserFilter *out)
+{
+	memset(out, 0, sizeof(*out));
+	if (dbus_message_iter_get_arg_type(structIter) != DBUS_TYPE_STRUCT)
+	{
+		return false;
+	}
+	DBusMessageIter fields;
+	dbus_message_iter_recurse(structIter, &fields);
+	if (dbus_message_iter_get_arg_type(&fields) != DBUS_TYPE_STRING)
+	{
+		return false;
+	}
+	const char *label = NULL;
+	dbus_message_iter_get_basic(&fields, &label);
+	if (label != NULL)
+	{
+		snprintf(out->label, sizeof(out->label), "%s", label);
+	}
+	dbus_message_iter_next(&fields);
+	if (dbus_message_iter_get_arg_type(&fields) != DBUS_TYPE_ARRAY)
+	{
+		return false;
+	}
+
+	char patterns[896];
+	patterns[0] = '\0';
+	size_t pLen = 0;
+
+	DBusMessageIter arr;
+	dbus_message_iter_recurse(&fields, &arr);
+	while (dbus_message_iter_get_arg_type(&arr) == DBUS_TYPE_STRUCT)
+	{
+		DBusMessageIter patStruct;
+		dbus_message_iter_recurse(&arr, &patStruct);
+		if (dbus_message_iter_get_arg_type(&patStruct) == DBUS_TYPE_UINT32)
+		{
+			dbus_uint32_t kind = 0;
+			dbus_message_iter_get_basic(&patStruct, &kind);
+			dbus_message_iter_next(&patStruct);
+			if (dbus_message_iter_get_arg_type(&patStruct) == DBUS_TYPE_STRING)
+			{
+				const char *pat = NULL;
+				dbus_message_iter_get_basic(&patStruct, &pat);
+				if (pat != NULL && pat[0] != '\0')
+				{
+					int n = snprintf(
+						patterns + pLen,
+						sizeof(patterns) - pLen,
+						"%s%s%s",
+						pLen > 0 ? ";" : "",
+						kind == 1 ? "mime:" : "",
+						pat
+					);
+					if (n > 0 && pLen + (size_t)n < sizeof(patterns))
+					{
+						pLen += (size_t)n;
+					}
+				}
+			}
+		}
+		dbus_message_iter_next(&arr);
+	}
+
+	if (patterns[0] == '\0')
+	{
+		return false;
+	}
+	if (out->label[0] != '\0')
+	{
+		snprintf(out->spec, sizeof(out->spec), "%s\x1f%s", out->label, patterns);
+	}
+	else
+	{
+		snprintf(out->spec, sizeof(out->spec), "%s", patterns);
+	}
+	return true;
+}
 
 static void readByteArrayPath(DBusMessageIter *variant, char *outPath, size_t outSize)
 {
@@ -146,6 +237,27 @@ static bool parseFileChooserRequest(DBusMessage *message, bool isSave, FileChoos
 				{
 					readByteArrayPath(&var, req->currentDir, sizeof(req->currentDir));
 				}
+				else if (strcmp(key, "filters") == 0 && vtype == DBUS_TYPE_ARRAY)
+				{
+					DBusMessageIter filtArr;
+					dbus_message_iter_recurse(&var, &filtArr);
+					while (dbus_message_iter_get_arg_type(&filtArr) == DBUS_TYPE_STRUCT && req->filterCount < PORTAL_FC_MAX_FILTERS)
+					{
+						FileChooserFilter parsed;
+						if (parsePortalFilterStruct(&filtArr, &parsed))
+						{
+							req->filters[req->filterCount++] = parsed;
+						}
+						dbus_message_iter_next(&filtArr);
+					}
+				}
+				else if (strcmp(key, "current_filter") == 0 && vtype == DBUS_TYPE_STRUCT)
+				{
+					if (parsePortalFilterStruct(&var, &req->currentFilter))
+					{
+						req->hasCurrentFilter = true;
+					}
+				}
 				else if (strcmp(key, "current_file") == 0 && req->currentDir[0] == '\0')
 				{
 					char filePath[4096];
@@ -167,6 +279,24 @@ static bool parseFileChooserRequest(DBusMessage *message, bool isSave, FileChoos
 			}
 		}
 		dbus_message_iter_next(&dict);
+	}
+	if (req->hasCurrentFilter)
+	{
+		bool found = false;
+		for (int i = 0; i < req->filterCount; i++)
+		{
+			if (strcmp(req->filters[i].spec, req->currentFilter.spec) == 0)
+			{
+				req->activeFilter = i;
+				found = true;
+				break;
+			}
+		}
+		if (!found && req->filterCount < PORTAL_FC_MAX_FILTERS)
+		{
+			req->activeFilter = req->filterCount;
+			req->filters[req->filterCount++] = req->currentFilter;
+		}
 	}
 	return true;
 }
@@ -226,7 +356,8 @@ static uint32_t runCanOpener(const FileChooserRequest *req, char uris[PORTAL_FC_
 
 		char siblingBuf[4096];
 		const char *bin = resolveCanOpenerBinary(siblingBuf, sizeof(siblingBuf));
-		const char *argv[16];
+		const char *argv[64];
+		char activeFilterBuf[16];
 		int argc = 0;
 		argv[argc++] = bin;
 		argv[argc++] = "--mode";
@@ -255,6 +386,17 @@ static uint32_t runCanOpener(const FileChooserRequest *req, char uris[PORTAL_FC_
 		{
 			argv[argc++] = "--name";
 			argv[argc++] = req->currentName;
+		}
+		for (int i = 0; i < req->filterCount && argc + 2 < 62; i++)
+		{
+			argv[argc++] = "--filter";
+			argv[argc++] = req->filters[i].spec;
+		}
+		if (req->filterCount > 0 && req->activeFilter > 0 && argc + 2 < 64)
+		{
+			snprintf(activeFilterBuf, sizeof(activeFilterBuf), "%d", req->activeFilter);
+			argv[argc++] = "--active-filter";
+			argv[argc++] = activeFilterBuf;
 		}
 		argv[argc] = NULL;
 		execvp(bin, (char *const *)argv);
@@ -360,10 +502,16 @@ DBusMessage *veilPortalHandleFileChooserMessage(DBusMessage *message)
 		return dbus_message_new_error(message, DBUS_ERROR_INVALID_ARGS, "Invalid FileChooser arguments");
 	}
 
-	static char uris[PORTAL_FC_MAX_URIS][PORTAL_FC_URI_MAX];
+	char (*uris)[PORTAL_FC_URI_MAX] = calloc(PORTAL_FC_MAX_URIS, sizeof(*uris));
+	if (uris == NULL)
+	{
+		return dbus_message_new_error(message, DBUS_ERROR_NO_MEMORY, "Out of memory");
+	}
 	int uriCount = 0;
 	uint32_t response = runCanOpener(&req, uris, &uriCount);
-	return buildFileChooserReply(message, response, uris, uriCount);
+	DBusMessage *reply = buildFileChooserReply(message, response, uris, uriCount);
+	free(uris);
+	return reply;
 }
 
 DBusMessage *veilPortalHandleFileChooserProperties(DBusMessage *message)

@@ -385,6 +385,34 @@ void veilCanvasImage(VeilCanvas *canvas, const VeilImage *img, double x, double 
 	veilCanvasImageSub(canvas, img, 0.0, 0.0, 1.0, 1.0, x, y, w, h, radius, alpha);
 }
 
+void veilCanvasImageRotated(VeilCanvas *canvas, const VeilImage *img, double x, double y, double w, double h, double radius, double alpha, double angleRad)
+{
+	if (img == NULL || img->pixels == NULL || w <= 0.0 || h <= 0.0)
+	{
+		return;
+	}
+
+	VeilDrawCmd *cmd = pushCmd(canvas, VEIL_CMD_IMAGE);
+	if (cmd == NULL)
+	{
+		return;
+	}
+
+	double s = canvas->scale;
+	cmd->x = (float)((x + canvas->offsetX) * s);
+	cmd->y = (float)((y + canvas->offsetY) * s);
+	cmd->w = (float)(w * s);
+	cmd->h = (float)(h * s);
+	cmd->radius = (float)(radius * s);
+	cmd->u0 = 0.0f;
+	cmd->v0 = 0.0f;
+	cmd->u1 = 1.0f;
+	cmd->v1 = 1.0f;
+	cmd->angleRad = (float)angleRad;
+	cmd->color0 = scaleColorAlpha((VeilColor){ 1.0, 1.0, 1.0, alpha }, canvas->alphaScale);
+	cmd->image = img;
+}
+
 void veilCanvasText(VeilCanvas *canvas, const char *family, double size, bool bold, VeilColor color, double x, double y, const char *text)
 {
 	if (canvas == NULL || canvas->font == NULL || text == NULL || text[0] == '\0')

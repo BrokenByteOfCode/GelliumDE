@@ -67,6 +67,11 @@ static void renderSidebar(VeilCanvas *c, const VeilTokens *t, const FmApp *app, 
 	view.hoveredRemove = app->hoveredPlaceRemove;
 	view.allowRemove = true;
 	veilUiDrawPlacesRail(c, t, &view, w, h);
+	if (!lay->mobile && app->dropTargetPlace >= 0 && app->dropTargetPlace < app->model.places.count)
+	{
+		double py = lay->ribbonH + 34.0 + (double)app->dropTargetPlace * 30.0;
+		veilCanvasFillStrokeRect(c, 8.0, py, lay->sidebarW - 16.0, 28.0, t->radiusSmall, veilColorAlpha(t->accent, 0.16), 2.0, t->accent);
+	}
 }
 
 static void renderHeaderAndToolbar(VeilCanvas *c, const VeilTokens *t, const FmApp *app, const FmLayout *lay, double w)

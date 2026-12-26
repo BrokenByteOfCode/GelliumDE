@@ -40,5 +40,14 @@ WmRect wmLayoutClampClientSize(
 WmSnapZone wmLayoutDetectHotSpot(const WmMonitor *mon, WmRect workArea, int px, int py);
 WmRect wmLayoutResizeFromEdge(WmRect startRect, WmFrameHit edge, int dx, int dy, int minFrameW, int minFrameH);
 WmRect wmLayoutPlaceNewWindow(WmRect workArea, int frameW, int frameH, int cascadeIndex);
+WmRect wmLayoutClampTopStrut(
+	WmRect rect,
+	const WmMonitor *monitors,
+	int monitorCount,
+	int monitorIndex,
+	WmRect workArea,
+	bool preserveBottom,
+	int minFrameH
+);
 
 #endif

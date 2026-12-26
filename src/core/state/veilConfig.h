@@ -67,6 +67,12 @@ typedef enum
 
 typedef enum
 {
+	VEIL_BAR_LOGO_LEFT = 0,
+	VEIL_BAR_LOGO_RIGHT = 1
+} VeilBarLogoSide;
+
+typedef enum
+{
 	VEIL_DOCK_FOLLOW_CURSOR = 0,
 	VEIL_DOCK_PRIMARY_ONLY = 1,
 	VEIL_DOCK_ALL_MONITORS = 2
@@ -120,6 +126,7 @@ typedef struct
 	double glassOpacity;
 	int barHeight;
 	VeilBarPlacement barPlacement;
+	VeilBarLogoSide barLogoSide;
 	VeilDockPlacement dockPlacement;
 	char primaryMonitor[VEIL_NAME_MAX];
 	int dockIconSize;

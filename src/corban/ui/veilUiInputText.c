@@ -226,6 +226,13 @@ void veilInputResetCaretTimer(VeilInput *in, double nowSec)
 {
 	in->lastEditSec = nowSec;
 	in->caretVisible = true;
+	in->caretAlpha = 1.0;
+}
+
+void veilInputNotifyEdit(VeilInput *in, double nowSec)
+{
+	veilInputResetCaretTimer(in, nowSec);
+	veilInputTriggerPulse(in, 1.0);
 }
 
 bool veilInputDeleteSelectionInternal(VeilInput *in)
@@ -296,7 +303,7 @@ void veilInputClear(VeilInput *in, double nowSec)
 	in->cursor = 0;
 	in->selAnchor = 0;
 	in->scrollX = 0.0;
-	veilInputResetCaretTimer(in, nowSec);
+	veilInputNotifyEdit(in, nowSec);
 }
 
 void veilInputSelectAll(VeilInput *in, double nowSec)
@@ -352,7 +359,7 @@ bool veilInputCutSelection(VeilInput *in, char *outBuf, int cap, double nowSec)
 	{
 		veilInputSyncScroll(in, in->lastWidth);
 	}
-	veilInputResetCaretTimer(in, nowSec);
+	veilInputNotifyEdit(in, nowSec);
 	return true;
 }
 
@@ -415,7 +422,7 @@ bool veilInputInsertText(VeilInput *in, const char *utf8, int byteLen, double no
 	{
 		veilInputSyncScroll(in, in->lastWidth);
 	}
-	veilInputResetCaretTimer(in, nowSec);
+	veilInputNotifyEdit(in, nowSec);
 	return true;
 }
 
@@ -432,7 +439,7 @@ bool veilInputBackspace(VeilInput *in, bool byWord, double nowSec)
 		{
 			veilInputSyncScroll(in, in->lastWidth);
 		}
-		veilInputResetCaretTimer(in, nowSec);
+		veilInputNotifyEdit(in, nowSec);
 		return true;
 	}
 
@@ -453,7 +460,7 @@ bool veilInputBackspace(VeilInput *in, bool byWord, double nowSec)
 	{
 		veilInputSyncScroll(in, in->lastWidth);
 	}
-	veilInputResetCaretTimer(in, nowSec);
+	veilInputNotifyEdit(in, nowSec);
 	return true;
 }
 
@@ -470,7 +477,7 @@ bool veilInputDelete(VeilInput *in, bool byWord, double nowSec)
 		{
 			veilInputSyncScroll(in, in->lastWidth);
 		}
-		veilInputResetCaretTimer(in, nowSec);
+		veilInputNotifyEdit(in, nowSec);
 		return true;
 	}
 
@@ -490,7 +497,7 @@ bool veilInputDelete(VeilInput *in, bool byWord, double nowSec)
 	{
 		veilInputSyncScroll(in, in->lastWidth);
 	}
-	veilInputResetCaretTimer(in, nowSec);
+	veilInputNotifyEdit(in, nowSec);
 	return true;
 }
 

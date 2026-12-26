@@ -374,6 +374,27 @@ void wmCompSyncStackOrder(WmState *state, const Window *order, int count)
 		comp->windowCount++;
 	}
 
+	WmCompWindow topOverlays[64];
+	int topCount = 0;
+	int writeIdx = 0;
+	for (int i = 0; i < comp->windowCount; i++)
+	{
+		const WmCompWindow *w = &comp->windows[i];
+		if (w->overrideRedirect && w->mapped && !w->isInputOnly &&
+			!w->isDock && !w->isLocator && !w->rules.isDesktop && topCount < 64)
+		{
+			topOverlays[topCount++] = *w;
+		}
+		else
+		{
+			comp->windows[writeIdx++] = *w;
+		}
+	}
+	for (int i = 0; i < topCount; i++)
+	{
+		comp->windows[writeIdx++] = topOverlays[i];
+	}
+
 	wmCompMarkFullDirty(comp);
 }
 

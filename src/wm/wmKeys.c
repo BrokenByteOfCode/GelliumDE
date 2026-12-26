@@ -2,6 +2,7 @@
 
 #include "wm/wmInput.h"
 #include "wm/wmClient.h"
+#include "utils/veilEventBus.h"
 #include "utils/veilExec.h"
 
 #include <X11/XKBlib.h>
@@ -527,7 +528,7 @@ static void promoteLayoutGesture(WmState *state)
 	}
 
 	state->layoutGestureShown = true;
-	veilIpcSend("layout-gesture-start");
+	veilEventBusPublish(VEIL_BUS_LAYOUT_GESTURE_START);
 }
 
 static void endLayoutGesture(WmState *state);
@@ -542,14 +543,14 @@ static void beginLayoutGesture(WmState *state)
 	KeyCode space = XKeysymToKeycode(state->display, XK_space);
 	if (space == 0)
 	{
-		veilIpcSend("layout-toggle");
+		veilEventBusPublish(VEIL_BUS_LAYOUT_TOGGLE);
 		return;
 	}
 
 	int grabResult = XGrabKeyboard(state->display, state->root, False, GrabModeAsync, GrabModeAsync, CurrentTime);
 	if (grabResult != GrabSuccess)
 	{
-		veilIpcSend("layout-toggle");
+		veilEventBusPublish(VEIL_BUS_LAYOUT_TOGGLE);
 		return;
 	}
 
@@ -586,11 +587,11 @@ static void endLayoutGesture(WmState *state)
 
 	if (wasShown)
 	{
-		veilIpcSend("layout-gesture-end");
+		veilEventBusPublish(VEIL_BUS_LAYOUT_GESTURE_END);
 	}
 	else
 	{
-		veilIpcSend("layout-toggle");
+		veilEventBusPublish(VEIL_BUS_LAYOUT_TOGGLE);
 	}
 }
 
@@ -621,7 +622,7 @@ static void handleLayoutGestureKeyPress(WmState *state, const XKeyEvent *ev)
 		wmInputCancelLayoutGesture(state);
 		if (wasShown)
 		{
-			veilIpcSend("layout-gesture-end");
+			veilEventBusPublish(VEIL_BUS_LAYOUT_GESTURE_END);
 		}
 		return;
 	}
@@ -636,7 +637,7 @@ static void handleLayoutGestureKeyPress(WmState *state, const XKeyEvent *ev)
 		promoteLayoutGesture(state);
 	}
 
-	veilIpcSend("layout-gesture-next");
+	veilEventBusPublish(VEIL_BUS_LAYOUT_GESTURE_NEXT);
 }
 
 void wmInputHandleKeyPress(WmState *state, const XKeyEvent *ev)

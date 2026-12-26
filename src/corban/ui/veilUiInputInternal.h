@@ -28,6 +28,7 @@ double veilInputMeasurePrefix(const VeilInput *in, int byteLen);
 VeilInputLayout veilInputComputeLayout(const VeilInput *in, VeilRect rect);
 void veilInputSyncScroll(VeilInput *in, double textW);
 void veilInputResetCaretTimer(VeilInput *in, double nowSec);
+void veilInputNotifyEdit(VeilInput *in, double nowSec);
 bool veilInputDeleteSelectionInternal(VeilInput *in);
 
 #endif

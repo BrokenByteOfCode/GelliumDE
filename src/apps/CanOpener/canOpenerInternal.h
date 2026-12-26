@@ -53,6 +53,7 @@ typedef struct
 	int hoveredRow;
 	int hoveredBtn;
 	int hoveredNewFolderBtn;
+	bool hoveredFilter;
 	bool hoveredHidden;
 	bool hoveredUp;
 	bool hoveredNavBtn;
@@ -94,6 +95,7 @@ typedef struct
 	VeilRect previewRect;
 	VeilRect hiddenRect;
 	VeilRect nameRect;
+	VeilRect filterBtn;
 	VeilRect cancelBtn;
 	VeilRect acceptBtn;
 } CanOpenerLayout;
@@ -118,6 +120,7 @@ void canOpenerConfirmNewFolder(VeilState *state, CanOpenerApp *app);
 void canOpenerUpdateHoverAndCursor(VeilState *state, CanOpenerApp *app, double mx, double my);
 void canOpenerHandleLeftClick(VeilState *state, CanOpenerApp *app, const XButtonEvent *bev, double mx, double my, double nowSec);
 void canOpenerOpenContextMenuAt(VeilState *state, CanOpenerApp *app, double mx, double my, bool fromKeyboard);
+void canOpenerOpenFilterMenu(VeilState *state, CanOpenerApp *app);
 void canOpenerExecuteContextMenuAction(VeilState *state, CanOpenerApp *app, int actionId, Time evTime);
 void canOpenerHandleKey(VeilState *state, CanOpenerApp *app, const XEvent *ev);
 

@@ -4,6 +4,7 @@
 #include "fileManagerAutocomplete.h"
 #include "fileManagerCore.h"
 #include "fileManagerInfo.h"
+#include "handler.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "state/veilState.h"
@@ -115,6 +116,13 @@ typedef struct
 	bool contextTargetIsDir;
 	Time lastEventTime;
 	bool needsRedraw;
+	HandlerSession dragSession;
+	HandlerPreview dragPreview;
+	HandlerXdnd dragXdnd;
+	int dragDeferredSelectIdx;
+	int dropTargetRow;
+	int dropTargetPlace;
+	bool dropTargetListBg;
 	struct
 	{
 		bool open;
@@ -209,5 +217,13 @@ void fmRibbonSync(const VeilState *state, FmApp *app);
 void fmRibbonExecuteAction(VeilState *state, FmApp *app, int actionId, Time evTime);
 int fmBuildInspectorActions(const FmApp *app, VeilUiInspectorAction *out, int maxCount);
 void fmExecuteInspectorAction(VeilState *state, FmApp *app, int actionId, Time evTime);
+void fmDragInit(VeilState *state, FmApp *app);
+void fmDragDestroy(FmApp *app);
+void fmDragArmFromEntry(FmApp *app, double mx, double my, double rootX, double rootY, int visibleIdx);
+bool fmDragHandleMotion(VeilState *state, FmApp *app, const XMotionEvent *mev, double mx, double my);
+bool fmDragHandleRelease(VeilState *state, FmApp *app, const XButtonEvent *bev);
+bool fmDragHandleEvent(VeilState *state, FmApp *app, const XEvent *ev);
+bool fmDragUpdate(VeilState *state, FmApp *app, double dt);
+void fmDragCancel(VeilState *state, FmApp *app);
 
 #endif

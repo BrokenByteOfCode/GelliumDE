@@ -358,14 +358,27 @@ void fmHandleLeftClick(VeilState *state, FmApp *app, const XButtonEvent *bev, do
 	{
 		bool ctrl = (bev->state & ControlMask) != 0;
 		bool shift = (bev->state & ShiftMask) != 0;
-		fmModelToggleSelect(&app->model, idx, shift, ctrl);
-		fmUpdatePreview(app);
+		const FmEntry *clickedEntry = &app->model.entries[app->model.visibleIndices[idx]];
 		if (!ctrl && !shift && app->lastClickIdx == idx && (nowSec - app->lastClickTime) < 0.35)
 		{
 			app->lastClickIdx = -1;
+			app->dragDeferredSelectIdx = -1;
+			fmModelToggleSelect(&app->model, idx, false, false);
+			fmUpdatePreview(app);
 			fmOpenFocusedOrEntry(state, app, idx);
 			return;
 		}
+		if (!ctrl && !shift && clickedEntry->selected && fmModelSelectedCount(&app->model) > 1)
+		{
+			app->dragDeferredSelectIdx = idx;
+		}
+		else
+		{
+			app->dragDeferredSelectIdx = -1;
+			fmModelToggleSelect(&app->model, idx, shift, ctrl);
+			fmUpdatePreview(app);
+		}
+		fmDragArmFromEntry(app, mx, my, (double)bev->x_root, (double)bev->y_root, idx);
 		app->lastClickIdx = idx;
 		app->lastClickTime = nowSec;
 	}

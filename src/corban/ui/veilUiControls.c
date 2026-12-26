@@ -162,9 +162,9 @@ void veilDrawToggleSwitchSpring(VeilCanvas *c, const VeilTokens *tokens, double 
 		stretch = 1.0;
 	}
 
-	double extraW = stretch * 5.0;
+	double extraW = stretch * 7.5;
 	double knobW = knobD + extraW;
-	double knobH = knobD - stretch * 0.8;
+	double knobH = knobD - stretch * 1.2;
 	double travel = w - pad * 2.0 - knobW;
 	if (travel < 0.0)
 	{

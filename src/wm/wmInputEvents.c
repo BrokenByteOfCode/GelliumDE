@@ -266,6 +266,12 @@ static void finishDrag(WmState *state, int rootX, int rootY)
 			int dx = rootX - startX;
 			int dy = rootY - startY;
 			WmRect finalRect = wmLayoutResizeFromEdge(startRect, edge, dx, dy, minFW, minFH);
+			if (edge == WM_HIT_EDGE_TOP || edge == WM_HIT_EDGE_TOPLEFT || edge == WM_HIT_EDGE_TOPRIGHT)
+			{
+				int monIdx = wmLayoutMonitorAtPoint(state->monitors, state->monitorCount, state->primaryMonitor, finalRect.x + finalRect.w / 2, finalRect.y + finalRect.h / 2);
+				WmRect work = wmEwmhWorkAreaForMonitor(state, monIdx);
+				finalRect = wmLayoutClampTopStrut(finalRect, state->monitors, state->monitorCount, monIdx, work, true, minFH);
+			}
 			wmInputCommitResizeRect(state, c, finalRect);
 		}
 	}
@@ -378,6 +384,12 @@ void wmInputHandleMotionNotify(WmState *state, const XMotionEvent *ev)
 			int minFW = (c->minW > 140 ? c->minW : 140) + left + right;
 			int minFH = (c->minH > 90 ? c->minH : 90) + top + bottom;
 			WmRect next = wmLayoutResizeFromEdge(state->dragStartRect, state->dragEdge, dx, dy, minFW, minFH);
+			if (state->dragEdge == WM_HIT_EDGE_TOP || state->dragEdge == WM_HIT_EDGE_TOPLEFT || state->dragEdge == WM_HIT_EDGE_TOPRIGHT)
+			{
+				int monIdx = wmLayoutMonitorAtPoint(state->monitors, state->monitorCount, state->primaryMonitor, next.x + next.w / 2, next.y + next.h / 2);
+				WmRect work = wmEwmhWorkAreaForMonitor(state, monIdx);
+				next = wmLayoutClampTopStrut(next, state->monitors, state->monitorCount, monIdx, work, true, minFH);
+			}
 
 			if (state->hasSync && c->supportsSync && c->syncCounter != None)
 			{

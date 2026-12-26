@@ -12,7 +12,8 @@ typedef enum
 	CO_CTX_COPY_PATH,
 	CO_CTX_NEW_FOLDER,
 	CO_CTX_TOGGLE_HIDDEN,
-	CO_CTX_REFRESH
+	CO_CTX_REFRESH,
+	CO_CTX_FILTER_BASE = 100
 } CanOpenerContextAction;
 
 void canOpenerOpenContextMenuAt(VeilState *state, CanOpenerApp *app, double mx, double my, bool fromKeyboard)
@@ -110,8 +111,35 @@ void canOpenerOpenContextMenuAt(VeilState *state, CanOpenerApp *app, double mx, 
 	canOpenerRender(state, app);
 }
 
+void canOpenerOpenFilterMenu(VeilState *state, CanOpenerApp *app)
+{
+	if (app->model.filterCount <= 1)
+	{
+		return;
+	}
+	CanOpenerLayout lay = canOpenerComputeLayout(app);
+	if (lay.filterBtn.w <= 24.0)
+	{
+		return;
+	}
+	veilUiMenuClear(&app->contextMenu);
+	for (int i = 0; i < app->model.filterCount; i++)
+	{
+		bool checked = (i == app->model.activeFilter);
+		veilUiMenuAddItemWithIcon(&app->contextMenu, CO_CTX_FILTER_BASE + i, app->model.filters[i].label, NULL, VEIL_ICON_CHECK, true, true, checked, checked ? VEIL_MENU_STYLE_ACCENT : VEIL_MENU_STYLE_DEFAULT);
+	}
+	veilUiMenuOpen(&app->contextMenu, NULL, &state->tokens, lay.filterBtn.x, lay.filterBtn.y - 4.0, (double)app->winW, (double)app->winH, state->config.reducedMotion);
+	canOpenerRender(state, app);
+}
+
 void canOpenerExecuteContextMenuAction(VeilState *state, CanOpenerApp *app, int actionId, Time evTime)
 {
+	if (actionId >= CO_CTX_FILTER_BASE && actionId < CO_CTX_FILTER_BASE + app->model.filterCount)
+	{
+		canOpenerModelSetActiveFilter(&app->model, actionId - CO_CTX_FILTER_BASE);
+		canOpenerNavigateToDir(state, app, app->model.currentDir);
+		return;
+	}
 	switch ((CanOpenerContextAction)actionId)
 	{
 		case CO_CTX_OPEN:
@@ -156,6 +184,8 @@ void canOpenerExecuteContextMenuAction(VeilState *state, CanOpenerApp *app, int 
 			canOpenerNavigateToDir(state, app, app->model.currentDir);
 			canOpenerSetStatus(app, corbanI18nGetCurrent("Folder refreshed."), false);
 			canOpenerRender(state, app);
+			break;
+		default:
 			break;
 	}
 }

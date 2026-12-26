@@ -104,7 +104,20 @@ void veilControlToggle(VeilState *state, int monitorIndex)
 
 	gMonitorIndex = monitorIndex;
 	const VeilMonitor *mon = &state->monitors[monitorIndex];
-	int x = mon->x + mon->width - CONTROL_W - 12;
+	int x = (state->config.barLogoSide == VEIL_BAR_LOGO_LEFT)
+		? (mon->x + 12)
+		: (mon->x + mon->width - CONTROL_W - 12);
+	if (mon->width > CONTROL_W + 16)
+	{
+		if (x < mon->x + 8)
+		{
+			x = mon->x + 8;
+		}
+		if (x > mon->x + mon->width - CONTROL_W - 8)
+		{
+			x = mon->x + mon->width - CONTROL_W - 8;
+		}
+	}
 	int y = mon->y + state->config.barHeight + 10;
 
 	if (gControlWin == None)

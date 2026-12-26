@@ -224,12 +224,19 @@ void veilBarRenderInstance(VeilState *state, BarInstance *bar, int barCount)
 	const VeilTokens *t = &state->tokens;
 	double s = (state && state->uiScale > 0.1) ? state->uiScale : 1.0;
 	veilCanvasSetScale(c, s);
-	double p = veilClamp(bar->dockSpring.value, 0.0, 1.0);
-	double padX = (1.0 - p) * BAR_FLOAT_MARGIN_X;
-	double padY = (1.0 - p) * (double)BAR_FLOAT_MARGIN_Y;
+	double raw = bar->dockSpring.value;
+	double p = veilClamp(raw, 0.0, 1.0);
+	double overshoot = veilClamp(raw - p, -0.18, 0.14);
+	double padX = veilClamp((1.0 - p) * BAR_FLOAT_MARGIN_X - overshoot * 5.0, 0.0, BAR_FLOAT_MARGIN_X + 4.0);
+	double padY = veilClamp((1.0 - p) * (double)BAR_FLOAT_MARGIN_Y - overshoot * 3.5, 0.0, (double)BAR_FLOAT_MARGIN_Y + 3.0);
 	double w = (double)bar->width - padX * 2.0;
-	double h = (double)bar->height;
-	double rad = (1.0 - p) * t->radiusMedium;
+	double maxH = (double)(bar->height + BAR_FLOAT_MARGIN_Y) - padY;
+	double h = (double)bar->height + (overshoot > 0.0 ? overshoot * 6.0 : 0.0);
+	if (h > maxH)
+	{
+		h = maxH;
+	}
+	double rad = veilClamp((1.0 - p) * t->radiusMedium - overshoot * 4.0, 0.0, t->radiusMedium + 4.0);
 
 	veilCanvasClear(c, (VeilColor){ 0.0, 0.0, 0.0, 0.0 });
 	veilCanvasFillStrokeRect(c, padX, padY, w, h, rad, t->barSurface, 1.0, t->border);
@@ -272,20 +279,27 @@ void veilBarRenderInstance(VeilState *state, BarInstance *bar, int barCount)
 		return;
 	}
 
+	bool logoRight = (state->config.barLogoSide == VEIL_BAR_LOGO_RIGHT);
 	double x = padX + 8.0;
 	double btnY = padY + 4.0;
 	double btnH = h - 8.0;
 	double midY = padY + h * 0.5;
 	double textBase = midY + 4.5;
 
-	if (prevHoveredKind == BAR_HIT_LOGO)
+	if (!logoRight)
 	{
-		veilCanvasFillRect(c, x, btnY, 28.0, btnH, 7.0, t->hoverSurface);
+		if (prevHoveredKind == BAR_HIT_LOGO)
+		{
+			veilCanvasFillRect(c, x, btnY, 28.0, btnH, 7.0, t->hoverSurface);
+		}
+		veilDrawIcon(c, VEIL_ICON_LOGO, x + 14.0, midY, 14.0, t->accent);
+		addHit(bar, BAR_HIT_LOGO, 0, None, x, btnY, 28.0, btnH);
+		x += 38.0;
 	}
-
-	veilDrawIcon(c, VEIL_ICON_LOGO, x + 14.0, midY, 14.0, t->accent);
-	addHit(bar, BAR_HIT_LOGO, 0, None, x, btnY, 28.0, btnH);
-	x += 38.0;
+	else
+	{
+		x = padX + 12.0;
+	}
 	const char *appTitle = corbanI18nGetCurrent("Desktop");
 	if (strcmp(state->activeClass, "GelliumShell") == 0 && state->activeTitle[0] != '\0')
 	{
@@ -316,16 +330,18 @@ void veilBarRenderInstance(VeilState *state, BarInstance *bar, int barCount)
 
 	double rx = padX + w - 8.0;
 
-	double ctrlW = 30.0;
-	rx -= ctrlW;
-	if (prevHoveredKind == BAR_HIT_CONTROL)
+	if (logoRight)
 	{
-		veilCanvasFillRect(c, rx, btnY, ctrlW, btnH, 7.0, t->hoverSurface);
+		double logoW = 28.0;
+		rx -= logoW;
+		if (prevHoveredKind == BAR_HIT_LOGO)
+		{
+			veilCanvasFillRect(c, rx, btnY, logoW, btnH, 7.0, t->hoverSurface);
+		}
+		veilDrawIcon(c, VEIL_ICON_LOGO, rx + logoW * 0.5, midY, 14.0, t->accent);
+		addHit(bar, BAR_HIT_LOGO, 0, None, rx, btnY, logoW, btnH);
+		rx -= 6.0;
 	}
-
-	veilDrawIcon(c, VEIL_ICON_SLIDERS, rx + ctrlW * 0.5, midY, 14.0, t->textPrimary);
-	addHit(bar, BAR_HIT_CONTROL, 0, None, rx, btnY, ctrlW, btnH);
-	rx -= 6.0;
 
 	if (state->metrics.hasBattery)
 	{

@@ -4,6 +4,20 @@
 #include <math.h>
 #include <string.h>
 
+static int buildMaskedText(const VeilInput *in, int byteLen, char *outBuf, int cap)
+{
+	int outLen = 0;
+	for (int i = 0; i < byteLen && outLen < cap - 1; i++)
+	{
+		if (!veilInputIsUtf8Cont((unsigned char)in->text[i]))
+		{
+			outBuf[outLen++] = in->maskChar;
+		}
+	}
+	outBuf[outLen] = '\0';
+	return outLen;
+}
+
 double veilInputMeasurePrefix(const VeilInput *in, int byteLen)
 {
 	if (byteLen <= 0 || in->length <= 0)
@@ -26,8 +40,15 @@ double veilInputMeasurePrefix(const VeilInput *in, int byteLen)
 	}
 
 	char buf[VEIL_INPUT_MAX];
-	memcpy(buf, in->text, (size_t)clamped);
-	buf[clamped] = '\0';
+	if (in->maskChar != '\0')
+	{
+		buildMaskedText(in, clamped, buf, (int)sizeof(buf));
+	}
+	else
+	{
+		memcpy(buf, in->text, (size_t)clamped);
+		buf[clamped] = '\0';
+	}
 	const char *fam = in->fontFamily != NULL ? in->fontFamily : (in->monospace ? "monospace" : "sans-serif");
 	return veilFontMeasureText(in->font, fam, in->fontSize, false, buf);
 }
@@ -335,20 +356,103 @@ bool veilInputUpdate(VeilInput *in, double dt, bool reducedMotion, double nowSec
 	in->focusSpring.target = in->focused ? 1.0 : 0.0;
 	bool moving = veilSpringStep(&in->focusSpring, dt, reducedMotion);
 
+	double targetCaretX = veilInputMeasurePrefix(in, in->cursor);
+	in->caretXSpring.target = targetCaretX;
+	if ((in->animFlags & VEIL_INPUT_ANIM_CARET) != 0 && !reducedMotion)
+	{
+		if (!in->caretSpringReady)
+		{
+			in->caretXSpring.value = targetCaretX;
+			in->caretXSpring.velocity = 0.0;
+			in->caretSpringReady = true;
+		}
+		else
+		{
+			moving |= veilSpringStep(&in->caretXSpring, dt, false);
+		}
+	}
+	else
+	{
+		in->caretXSpring.value = targetCaretX;
+		in->caretXSpring.velocity = 0.0;
+		in->caretSpringReady = true;
+	}
+
+	in->scrollSpring.target = in->scrollX;
+	if ((in->animFlags & VEIL_INPUT_ANIM_SCROLL) != 0 && !reducedMotion)
+	{
+		moving |= veilSpringStep(&in->scrollSpring, dt, false);
+	}
+	else
+	{
+		in->scrollSpring.value = in->scrollX;
+		in->scrollSpring.velocity = 0.0;
+	}
+
+	if ((in->animFlags & VEIL_INPUT_ANIM_ERROR_SHAKE) != 0 && !reducedMotion)
+	{
+		in->shakeSpring.target = 0.0;
+		moving |= veilSpringStep(&in->shakeSpring, dt, false);
+		if (in->errorFlash > 0.0)
+		{
+			in->errorFlash = fmax(0.0, in->errorFlash - dt * 2.4);
+			moving = true;
+		}
+	}
+	else
+	{
+		in->shakeSpring.value = 0.0;
+		in->shakeSpring.velocity = 0.0;
+		in->shakeSpring.target = 0.0;
+		in->errorFlash = 0.0;
+	}
+
+	if ((in->animFlags & VEIL_INPUT_ANIM_PULSE) != 0 && !reducedMotion)
+	{
+		if (in->editPulse > 0.0)
+		{
+			in->editPulse = fmax(0.0, in->editPulse - dt * 5.5);
+			moving = true;
+		}
+	}
+	else
+	{
+		in->editPulse = 0.0;
+	}
+
 	bool nextCaret = true;
-	if (in->focused && !reducedMotion)
+	bool caretAnimating = false;
+	if (in->focused && !reducedMotion && (in->animFlags & VEIL_INPUT_ANIM_CARET) != 0)
 	{
 		double elapsed = nowSec - in->lastEditSec;
-		if (elapsed > 0.45)
+		if (elapsed <= 0.45)
 		{
-			int phase = (int)((elapsed - 0.45) / 0.53);
-			nextCaret = (phase % 2) == 0;
+			in->caretAlpha = 1.0;
 		}
+		else
+		{
+			in->caretAlpha = 0.18 + 0.82 * (0.5 + 0.5 * cos((elapsed - 0.45) * 6.0));
+		}
+		nextCaret = true;
+		caretAnimating = (elapsed > 0.40);
+	}
+	else
+	{
+		if (in->focused && !reducedMotion)
+		{
+			double elapsed = nowSec - in->lastEditSec;
+			if (elapsed > 0.45)
+			{
+				int phase = (int)((elapsed - 0.45) / 0.53);
+				nextCaret = (phase % 2) == 0;
+			}
+		}
+		in->caretAlpha = (in->focused && nextCaret) ? 1.0 : 0.0;
 	}
 
 	bool caretFlipped = (in->focused && nextCaret != in->caretVisible);
 	in->caretVisible = nextCaret;
-	return moving || caretFlipped;
+	return moving || caretFlipped || caretAnimating || in->editPulse > 0.001 || in->errorFlash > 0.001;
 }
 
 void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, VeilRect rect)
@@ -358,8 +462,16 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 		return;
 	}
 
+	if ((in->animFlags & VEIL_INPUT_ANIM_ERROR_SHAKE) != 0)
+	{
+		rect.x += in->shakeSpring.value;
+	}
+
 	const char *fam = in->fontFamily != NULL ? in->fontFamily : (in->monospace ? t->monoFamily : t->fontFamily);
 	VeilInputLayout lay = veilInputComputeLayout(in, rect);
+	double activeScrollX = ((in->animFlags & VEIL_INPUT_ANIM_SCROLL) != 0) ? in->scrollSpring.value : in->scrollX;
+	double pulse = ((in->animFlags & VEIL_INPUT_ANIM_PULSE) != 0) ? in->editPulse : 0.0;
+	double errFlash = ((in->animFlags & VEIL_INPUT_ANIM_ERROR_SHAKE) != 0) ? in->errorFlash : 0.0;
 
 	double focus = in->focusSpring.value;
 	if (focus < 0.0)
@@ -371,10 +483,11 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 		focus = 1.0;
 	}
 
+	VeilColor accentCol = veilColorLerp(t->accent, t->danger, errFlash);
 	double radius = in->style == VEIL_INPUT_STYLE_HERO ? t->radiusMedium : t->radiusSmall;
-	if (focus > 0.02)
+	if (focus > 0.02 || errFlash > 0.02 || pulse > 0.02)
 	{
-		double haloAlpha = (in->style == VEIL_INPUT_STYLE_HERO ? 0.22 : 0.18) * focus;
+		double haloAlpha = (in->style == VEIL_INPUT_STYLE_HERO ? 0.22 : 0.18) * focus + pulse * 0.14 + errFlash * 0.16;
 		veilCanvasStrokeRect(
 			c,
 			rect.x - 2.0,
@@ -383,7 +496,7 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 			rect.h + 4.0,
 			radius + 2.0,
 			2.5,
-			veilColorAlpha(t->accent, haloAlpha)
+			veilColorAlpha(accentCol, haloAlpha)
 		);
 	}
 
@@ -395,7 +508,12 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 		bgLift = 0.45;
 	}
 	VeilColor fill = veilColorLerp(baseBg, hoverBg, bgLift);
-	VeilColor border = veilColorLerp(t->border, t->accent, 0.88 * focus);
+	double borderBlend = 0.88 * focus;
+	if (errFlash > borderBlend)
+	{
+		borderBlend = errFlash;
+	}
+	VeilColor border = veilColorLerp(t->border, accentCol, borderBlend);
 	double borderW = 1.0 + 0.7 * focus;
 
 	veilCanvasFillStrokeRect(c, rect.x, rect.y, rect.w, rect.h, radius, fill, borderW, border);
@@ -410,7 +528,7 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 	{
 		double iconX = rect.x + (in->style == VEIL_INPUT_STYLE_HERO ? 22.0 : 17.0);
 		double iconSz = in->style == VEIL_INPUT_STYLE_HERO ? 16.0 : 13.5;
-		VeilColor iconCol = veilColorLerp(t->textSecondary, t->accent, 0.25 + 0.75 * focus);
+		VeilColor iconCol = veilColorLerp(t->textSecondary, accentCol, 0.25 + 0.75 * focus);
 		veilDrawIcon(c, in->leadingIcon, iconX, midY, iconSz, iconCol);
 	}
 
@@ -424,8 +542,8 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 			int selStart = 0;
 			int selEnd = 0;
 			veilInputSelectionRange(in, &selStart, &selEnd);
-			double sx0 = lay.textX + veilInputMeasurePrefix(in, selStart) - in->scrollX;
-			double sx1 = lay.textX + veilInputMeasurePrefix(in, selEnd) - in->scrollX;
+			double sx0 = lay.textX + veilInputMeasurePrefix(in, selStart) - activeScrollX;
+			double sx1 = lay.textX + veilInputMeasurePrefix(in, selEnd) - activeScrollX;
 			double selH = lay.fontSize + 7.0;
 			double selY = midY - selH * 0.5;
 			if (sx1 > sx0 + 1.0)
@@ -434,7 +552,21 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 			}
 		}
 
-		veilDrawTextPlain(c, fam, lay.fontSize, false, t->textPrimary, lay.textX - in->scrollX, baseY, in->text);
+		if (in->maskChar != '\0')
+		{
+			char masked[VEIL_INPUT_MAX];
+			buildMaskedText(in, in->length, masked, (int)sizeof(masked));
+			veilDrawTextPlain(c, fam, lay.fontSize, false, t->textPrimary, lay.textX - activeScrollX, baseY, masked);
+			volatile char *vp = masked;
+			for (size_t i = 0; i < sizeof(masked); i++)
+			{
+				vp[i] = 0;
+			}
+		}
+		else
+		{
+			veilDrawTextPlain(c, fam, lay.fontSize, false, t->textPrimary, lay.textX - activeScrollX, baseY, in->text);
+		}
 	}
 	else if (in->placeholder[0] != '\0')
 	{
@@ -442,12 +574,29 @@ void veilInputRender(VeilCanvas *c, const VeilTokens *t, const VeilInput *in, Ve
 		veilDrawTextEllipsized(c, fam, lay.fontSize, false, phCol, lay.textX, baseY, lay.textW, in->placeholder);
 	}
 
-	if (in->focused && in->caretVisible)
+	if (in->focused && in->caretVisible && in->caretAlpha > 0.01)
 	{
-		double caretX = lay.textX + veilInputMeasurePrefix(in, in->cursor) - in->scrollX;
-		double caretH = lay.fontSize + 6.0;
-		double caretY = midY - caretH * 0.5;
-		veilCanvasFillRect(c, caretX, caretY, 2.0, caretH, 1.0, t->accent);
+		double caretLocalX = ((in->animFlags & VEIL_INPUT_ANIM_CARET) != 0 && in->caretSpringReady)
+			? in->caretXSpring.value
+			: veilInputMeasurePrefix(in, in->cursor);
+		if ((in->animFlags & VEIL_INPUT_ANIM_CARET) != 0)
+		{
+			double stretch = veilClamp(fabs(in->caretXSpring.velocity) * 0.0022, 0.0, 2.4);
+			double caretW = 2.0 + stretch;
+			double caretH = lay.fontSize + 6.0 - stretch * 0.7;
+			double caretX = lay.textX + caretLocalX - activeScrollX - stretch * 0.35;
+			double caretY = midY - caretH * 0.5;
+			double glowAlpha = (0.14 + 0.18 * pulse) * in->caretAlpha;
+			veilCanvasFillRect(c, caretX - 2.5, caretY - 1.0, caretW + 5.0, caretH + 2.0, 3.0, veilColorAlpha(accentCol, glowAlpha));
+			veilCanvasFillRect(c, caretX, caretY, caretW, caretH, 1.0, veilColorAlpha(accentCol, in->caretAlpha));
+		}
+		else
+		{
+			double caretX = lay.textX + caretLocalX - activeScrollX;
+			double caretH = lay.fontSize + 6.0;
+			double caretY = midY - caretH * 0.5;
+			veilCanvasFillRect(c, caretX, caretY, 2.0, caretH, 1.0, t->accent);
+		}
 	}
 
 	veilCanvasPopClip(c);

@@ -191,6 +191,12 @@ void fmHandleKey(VeilState *state, FmApp *app, const XEvent *ev)
 		return;
 	}
 
+	if (sym == XK_Escape && (app->dragSession.phase == HANDLER_PHASE_DRAGGING || app->dragSession.phase == HANDLER_PHASE_ARMED))
+	{
+		fmDragCancel(state, app);
+		return;
+	}
+
 	if (app->contextMenu.open)
 	{
 		int actionId = -1;

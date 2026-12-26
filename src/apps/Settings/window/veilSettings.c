@@ -7,6 +7,7 @@
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
 #include "veilSettingsSound.h"
+#include "veilSettingsNetwork.h"
 #include "services/x11/veilX11.h"
 #include "utils/veilExec.h"
 #include "utils/veilLog.h"
@@ -201,6 +202,10 @@ void veilSettingsUpdateCursor(VeilState *state, double mx, double my)
 			{
 				next = veilSettingsSoundCursorAt(cx, cw, ch, mx, localY);
 			}
+			else if (gSet.tab == TAB_NETWORK)
+			{
+				next = veilSettingsNetworkCursorAt(cx, cw, ch, mx, localY);
+			}
 			else if (gSet.tab == TAB_ABOUT)
 			{
 				next = veilSettingsAboutCursorAt(mx, localY);
@@ -287,6 +292,7 @@ void veilSettingsInit(VeilState *state)
 	veilSettingsSyncAnimImmediate(state);
 	veilSettingsDisplaysInit();
 	veilSettingsSoundInit();
+	veilSettingsNetworkInit();
 	veilSettingsKeyboardReset();
 	veilSettingsShortcutsReset();
 	veilSettingsAboutReset();
@@ -312,7 +318,7 @@ void veilSettingsRender(VeilState *state)
 
 	veilCanvasClear(c, t->panelSurface);
 
-	const char *tabLabels[SETTINGS_TAB_COUNT] = { "Appearance", "Dock", "Displays & Bar", "Wallpaper", "Keyboard", "Windows", "Power", NULL, NULL, "About System" };
+	const char *tabLabels[SETTINGS_TAB_COUNT] = { "Appearance", "Dock", "Displays & Bar", "Wallpaper", "Keyboard", "Windows", "Power", NULL, "Network", NULL, "About System" };
 	tabLabels[TAB_SOUND] = corbanI18nGet(state->translations, "settings.sound.tab", "Sound");
 	tabLabels[TAB_LANGUAGE] = corbanI18nGet(state->translations, "settings.language.tab", "Language");
 
@@ -340,7 +346,7 @@ void veilSettingsRender(VeilState *state)
 
 		veilSettingsSearchRenderInput(c, state, 10.0, 56.0, navW - 20.0);
 
-		static const VeilIconKind tabIcons[SETTINGS_TAB_COUNT] = { VEIL_ICON_PALETTE, VEIL_ICON_DOCK, VEIL_ICON_MONITOR, VEIL_ICON_IMAGE, VEIL_ICON_KEYBOARD, VEIL_ICON_SLIDERS, VEIL_ICON_BOLT, VEIL_ICON_VOLUME_HIGH, VEIL_ICON_GLOBE, VEIL_ICON_INFO };
+		static const VeilIconKind tabIcons[SETTINGS_TAB_COUNT] = { VEIL_ICON_PALETTE, VEIL_ICON_DOCK, VEIL_ICON_MONITOR, VEIL_ICON_IMAGE, VEIL_ICON_KEYBOARD, VEIL_ICON_SLIDERS, VEIL_ICON_BOLT, VEIL_ICON_VOLUME_HIGH, VEIL_ICON_WIFI, VEIL_ICON_GLOBE, VEIL_ICON_INFO };
 
 		if (veilSettingsSearchHasQuery())
 		{
@@ -462,6 +468,10 @@ void veilSettingsRender(VeilState *state)
 	{
 		veilSettingsSoundRender(c, state, cx, cw, ch);
 	}
+	else if (gSet.tab == TAB_NETWORK)
+	{
+		veilSettingsNetworkRender(c, state, cx, cw, ch);
+	}
 	else if (gSet.tab == TAB_ABOUT)
 	{
 		veilSettingsAboutRender(c, state, cx, cw, ch);
@@ -555,6 +565,10 @@ void veilSettingsHandleContentClick(VeilState *state, double mx, double my, bool
 	else if (gSet.tab == TAB_SOUND)
 	{
 		veilSettingsSoundMouseDown(state, cx, cw, ch, mx, my);
+	}
+	else if (gSet.tab == TAB_NETWORK)
+	{
+		veilSettingsNetworkMouseDown(state, cx, cw, ch, mx, my);
 	}
 	else if (gSet.tab == TAB_ABOUT)
 	{

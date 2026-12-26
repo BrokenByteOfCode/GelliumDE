@@ -358,11 +358,57 @@ static void testContextMenuAndFileBrowserUi(void)
 	veilCanvasDestroy(&canvas);
 }
 
+static void testInputAnimationsAndMasking(void)
+{
+	VeilConfig cfg;
+	VeilTokens tok;
+	veilConfigInitDefaults(&cfg);
+	veilTokensResolve(&cfg, &tok);
+
+	VeilCanvas canvas;
+	veilCanvasInit(&canvas, NULL);
+	veilCanvasReset(&canvas, 400, 120);
+
+	VeilInput in;
+	veilInputInit(&in, VEIL_INPUT_STYLE_FIELD, "Password");
+	check(in.animFlags == VEIL_INPUT_ANIM_NONE, "input animations default to none");
+
+	veilInputSetFocus(&in, true, 1.0, false);
+	veilInputInsertText(&in, "secret", 6, 1.01);
+	veilInputUpdate(&in, 0.016, false, 1.02);
+	check(fabs(in.caretXSpring.value - in.caretXSpring.target) < 0.001, "disabled anim snaps caret immediately");
+
+	veilInputSetAnimFlags(&in, VEIL_INPUT_ANIM_ALL);
+	veilInputInsertText(&in, "word", 4, 1.05);
+	check(in.editPulse > 0.5, "pulse triggers on edit when enabled");
+	veilInputUpdate(&in, 0.016, false, 1.06);
+	check(in.caretXSpring.value < in.caretXSpring.target, "animated caret springs toward target");
+	for (int i = 0; i < 60; i++)
+	{
+		veilInputUpdate(&in, 0.016, false, 1.08 + (double)i * 0.016);
+	}
+	check(fabs(in.caretXSpring.value - in.caretXSpring.target) < 0.5, "animated caret settles on target");
+
+	veilInputTriggerShake(&in, 12.0);
+	check(in.errorFlash > 0.9, "error shake sets error flash");
+	veilInputUpdate(&in, 0.016, false, 2.1);
+	check(fabs(in.shakeSpring.value) > 0.1, "error shake displaces input");
+	veilInputUpdate(&in, 0.016, true, 2.2);
+	check(fabs(in.shakeSpring.value) < 0.001 && in.errorFlash == 0.0, "reducedMotion snaps shake and flash");
+
+	veilInputSetMaskChar(&in, '*');
+	veilInputRender(&canvas, &tok, &in, (VeilRect){ 20.0, 20.0, 280.0, 38.0 });
+	check(strcmp(in.text, "secretword") == 0, "maskChar renders without mutating input text");
+
+	veilCanvasDestroy(&canvas);
+}
+
 int main(void)
 {
 	testInputEditingAndUtf8();
 	testInputUtf8TruncationAndCut();
 	testInputMouseAndRender();
+	testInputAnimationsAndMasking();
 	testUiControlsDropdownAndIcons();
 	testContextMenuAndFileBrowserUi();
 

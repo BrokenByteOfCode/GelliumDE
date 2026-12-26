@@ -78,7 +78,49 @@ int main(void)
 	assert(strstr(uri, "file:///") == uri);
 	assert(strstr(uri, "beta%20file.txt") != NULL);
 
+	char imgFile[512];
+	snprintf(imgFile, sizeof(imgFile), "%s/photo.png", root);
+	createTestFile(imgFile, "png");
+
+	model.showHidden = false;
+	assert(canOpenerModelAddFilterSpec(&model, "Images|*.png;*.jpg"));
+	assert(canOpenerModelAddFilterSpec(&model, "Text|mime:text/*"));
+	assert(canOpenerModelAddFilterSpec(&model, "All Files|*"));
+	assert(model.filterCount == 3);
+	assert(canOpenerModelLoadDir(&model, root));
+	assert(model.entryCount == 3);
+	assert(strcmp(model.entries[0].name, "created_dir") == 0);
+	assert(strcmp(model.entries[1].name, "zeta_dir") == 0);
+	assert(strcmp(model.entries[2].name, "photo.png") == 0);
+
+	assert(canOpenerModelSetActiveFilter(&model, 1));
+	assert(canOpenerModelLoadDir(&model, root));
+	assert(model.entryCount == 4);
+	assert(strcmp(model.entries[2].name, "alpha.txt") == 0);
+	assert(strcmp(model.entries[3].name, "beta file.txt") == 0);
+
+	assert(canOpenerModelSetActiveFilter(&model, 2));
+	assert(canOpenerModelLoadDir(&model, root));
+	assert(model.entryCount == 5);
+
+	char docxFile[512];
+	snprintf(docxFile, sizeof(docxFile), "%s/report.docx", root);
+	createTestFile(docxFile, "docx");
+	assert(canOpenerModelAddFilterSpec(&model, "Word|mime:application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+	assert(canOpenerModelSetActiveFilter(&model, 3));
+	assert(canOpenerModelLoadDir(&model, root));
+	assert(model.entryCount == 3);
+	assert(strcmp(model.entries[2].name, "report.docx") == 0);
+
+	assert(canOpenerModelAddFilterSpec(&model, "Photo | Doc\x1f*.png;*.docx"));
+	assert(canOpenerModelSetActiveFilter(&model, 4));
+	assert(canOpenerModelLoadDir(&model, root));
+	assert(model.entryCount == 4);
+	assert(strcmp(model.filters[4].label, "Photo | Doc") == 0);
+
 	canOpenerModelDestroy(&model);
+	unlink(docxFile);
+	unlink(imgFile);
 	rmdir(createdDir);
 	unlink(hiddenFile);
 	unlink(fileB);

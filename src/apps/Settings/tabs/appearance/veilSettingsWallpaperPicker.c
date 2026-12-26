@@ -7,6 +7,7 @@
 #include "veilSettingsKeyboard.h"
 #include "veilSettingsPower.h"
 #include "veilSettingsSound.h"
+#include "veilSettingsNetwork.h"
 #include "utils/veilLog.h"
 
 #include <X11/keysym.h>
@@ -241,6 +242,10 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 			{
 				veilSettingsSoundRefresh(state);
 			}
+			else if (r->tab == TAB_NETWORK)
+			{
+				veilSettingsNetworkRefresh(state);
+			}
 			else if (r->tab == TAB_LANGUAGE)
 			{
 				veilSettingsLanguageRefresh();
@@ -267,6 +272,11 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 		return true;
 	}
 	if (r->tab == TAB_SOUND && veilSettingsSoundKey(state, sym))
+	{
+		veilSettingsRender(state);
+		return true;
+	}
+	if (r->tab == TAB_NETWORK && veilSettingsNetworkKey(state, r->win, &kev, sym))
 	{
 		veilSettingsRender(state);
 		return true;
@@ -298,6 +308,10 @@ bool veilSettingsHandleKeyPress(VeilState *state, const XEvent *ev)
 		else if (r->tab == TAB_SOUND)
 		{
 			veilSettingsSoundRefresh(state);
+		}
+		else if (r->tab == TAB_NETWORK)
+		{
+			veilSettingsNetworkRefresh(state);
 		}
 		else if (r->tab == TAB_LANGUAGE)
 		{

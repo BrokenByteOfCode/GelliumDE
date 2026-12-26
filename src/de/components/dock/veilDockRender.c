@@ -101,7 +101,8 @@ static void drawDockItemEntry(
 	double pillH,
 	double form,
 	bool clippingForm,
-	double liftY
+	double liftY,
+	double angleRad
 )
 {
 	const VeilDockItem *item = &dock->items[i];
@@ -122,7 +123,14 @@ static void drawDockItemEntry(
 	VeilImage *iconImg = veilDockItemsResolveImage(state, item);
 	if (iconImg != NULL)
 	{
-		veilDrawImageScaled(c, iconImg, drawX, drawY, drawSize);
+		if (fabs(angleRad) > 1e-4)
+		{
+			veilCanvasImageRotated(c, iconImg, drawX, drawY, drawSize, drawSize, 0.0, 1.0, angleRad);
+		}
+		else
+		{
+			veilDrawImageScaled(c, iconImg, drawX, drawY, drawSize);
+		}
 	}
 	else
 	{
@@ -349,14 +357,14 @@ void veilDockRenderInstance(VeilState *state, DockInstance *dock)
 			continue;
 		}
 		double drawAtX = slotX[i] + dock->offsetXSpring[i].value;
-		drawDockItemEntry(state, dock, c, t, i, drawAtX, slotSize[i], iconBaseBottom, pillY, pillH, form, clippingForm, 0.0);
+		drawDockItemEntry(state, dock, c, t, i, drawAtX, slotSize[i], iconBaseBottom, pillY, pillH, form, clippingForm, 0.0, 0.0);
 	}
 
 	if (dragging)
 	{
 		int di = dock->dragIndex;
-		double dragX = dock->dragCurX - slotSize[di] * 0.5;
-		double liftY = (iconBaseBottom - slotSize[di]) - (dock->dragCurY - slotSize[di] * 0.5);
+		double dragX = dock->dragPhysics.x - slotSize[di] * 0.5;
+		double liftY = (iconBaseBottom - slotSize[di]) - (dock->dragPhysics.y - slotSize[di] * 0.5);
 		if (liftY < 0.0)
 		{
 			liftY = 0.0;
@@ -365,12 +373,13 @@ void veilDockRenderInstance(VeilState *state, DockInstance *dock)
 		{
 			veilCanvasSetAlpha(c, 0.55);
 		}
-		drawDockItemEntry(state, dock, c, t, di, dragX, slotSize[di], iconBaseBottom, pillY, pillH, form, clippingForm, liftY);
+		double angleRad = dock->dragPhysics.angleDeg * (3.14159265358979323846 / 180.0);
+		drawDockItemEntry(state, dock, c, t, di, dragX, slotSize[di], iconBaseBottom, pillY, pillH, form, clippingForm, liftY, angleRad);
 		if (dock->dragOutside)
 		{
 			veilCanvasSetAlpha(c, 1.0);
 			double bx = dragX + slotSize[di] - 10.0;
-			double by = (dock->dragCurY - slotSize[di] * 0.5) - 2.0;
+			double by = (dock->dragPhysics.y - slotSize[di] * 0.5) - 2.0;
 			veilCanvasFillCircle(c, bx, by, 9.0, t->danger);
 			veilDrawIcon(c, VEIL_ICON_CLOSE, bx, by, 8.0, t->accentText);
 		}

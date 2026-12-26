@@ -3,6 +3,7 @@
 
 #include "components/dock/veilDock.h"
 #include "components/dock/veilDockItems.h"
+#include "core/handlerPhysics.h"
 #include "renderer/veilRenderer.h"
 #include "services/x11/veilX11.h"
 #include "utils/veilAnim.h"
@@ -28,6 +29,7 @@ typedef struct
 	double dragCurY;
 	bool dragActive;
 	bool dragOutside;
+	HandlerDragPhysics dragPhysics;
 	bool dropInviteActive;
 	VeilSpring hideSpring;
 	VeilSpring formSpring;

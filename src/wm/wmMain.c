@@ -259,6 +259,13 @@ static Window readActiveWindowHint(WmState *state)
 static void adoptExistingWindows(WmState *state)
 {
 	Window prevActive = readActiveWindowHint(state);
+	Window focusedWin = None;
+	int revertTo = RevertToNone;
+	XGetInputFocus(state->display, &focusedWin, &revertTo);
+	if (focusedWin == PointerRoot || focusedWin == state->root)
+	{
+		focusedWin = None;
+	}
 	Window rootRet = None;
 	Window parentRet = None;
 	Window *children = NULL;
@@ -277,6 +284,31 @@ static void adoptExistingWindows(WmState *state)
 	}
 	wmClientReclampMonitors(state);
 	WmClient *target = prevActive != None ? wmClientFind(state, prevActive) : NULL;
+	if (target == NULL && focusedWin != None)
+	{
+		Window cur = focusedWin;
+		for (int hops = 0; hops < 16 && cur != None && cur != state->root; hops++)
+		{
+			target = wmClientFind(state, cur);
+			if (target != NULL)
+			{
+				break;
+			}
+			Window pRoot = None;
+			Window pParent = None;
+			Window *pChildren = NULL;
+			unsigned int pCount = 0;
+			if (!XQueryTree(state->display, cur, &pRoot, &pParent, &pChildren, &pCount))
+			{
+				break;
+			}
+			if (pChildren != NULL)
+			{
+				XFree(pChildren);
+			}
+			cur = pParent;
+		}
+	}
 	if (target != NULL && wmClientIsVisible(state, target) && !target->isDock && !target->isDesktop)
 	{
 		wmClientFocus(state, target);
@@ -681,7 +713,7 @@ int main(int argc, char **argv)
 	wmInputCancelLayoutGesture(&state);
 	wmInputShutdown(&state);
 	wmClientUnmanageAll(&state, doRestart);
-	wmEwmhShutdown(&state);
+	wmEwmhShutdown(&state, doRestart);
 	wmFrameFreeCursors(&state);
 	veilRendererDestroy(state.renderer);
 	state.renderer = NULL;

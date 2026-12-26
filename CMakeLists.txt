@@ -69,6 +69,7 @@ pkg_check_modules(DBUS REQUIRED dbus-1)
 
 add_subdirectory(src/core)
 add_subdirectory(src/corban)
+add_subdirectory(src/handler)
 add_subdirectory(src/wm)
 add_subdirectory(src/de)
 add_subdirectory(src/apps)

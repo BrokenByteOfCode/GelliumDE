@@ -34,6 +34,7 @@ void fmUpdatePreview(FmApp *app)
 	}
 	if (app->previewImg != NULL)
 	{
+		handlerPreviewSetThumbnail(&app->dragPreview, NULL);
 		veilImageDestroy(app->previewImg);
 		app->previewImg = NULL;
 	}

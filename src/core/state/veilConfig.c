@@ -86,6 +86,7 @@ void veilConfigInitDefaults(VeilConfig *config)
 	config->glassOpacity = 0.78;
 	config->barHeight = 32;
 	config->barPlacement = VEIL_BAR_ALL_MONITORS;
+	config->barLogoSide = VEIL_BAR_LOGO_LEFT;
 	config->dockPlacement = VEIL_DOCK_FOLLOW_CURSOR;
 	config->primaryMonitor[0] = '\0';
 	config->dockIconSize = 46;
@@ -259,6 +260,10 @@ void veilConfigLoad(VeilConfig *config)
 		else if (strcmp(key, "barPlacement") == 0)
 		{
 			config->barPlacement = (VeilBarPlacement)clampInt(atoi(val), 0, 2);
+		}
+		else if (strcmp(key, "barLogoSide") == 0)
+		{
+			config->barLogoSide = (VeilBarLogoSide)clampInt(atoi(val), 0, 1);
 		}
 		else if (strcmp(key, "dockPlacement") == 0)
 		{
@@ -527,6 +532,7 @@ bool veilConfigSave(const VeilConfig *config)
 	fprintf(file, "glassOpacity=%.2f\n", config->glassOpacity);
 	fprintf(file, "barHeight=%d\n", config->barHeight);
 	fprintf(file, "barPlacement=%d\n", (int)config->barPlacement);
+	fprintf(file, "barLogoSide=%d\n", (int)config->barLogoSide);
 	fprintf(file, "dockPlacement=%d\n", (int)config->dockPlacement);
 	fprintf(file, "primaryMonitor=%s\n", config->primaryMonitor);
 	fprintf(file, "dockIconSize=%d\n", config->dockIconSize);

@@ -1,4 +1,5 @@
 #include "veilLocator.h"
+#include "handler.h"
 #include "renderer/veilRenderer.h"
 #include "services/apps/veilApps.h"
 #include "services/x11/veilX11.h"
@@ -20,10 +21,9 @@ typedef struct
 {
 	Window win;
 	VeilRenderTarget *target;
-	Window dragWin;
-	VeilRenderTarget *dragTarget;
-	int dragWinSize;
-	bool dragWinMapped;
+	HandlerSession dragSession;
+	HandlerPreview dragPreview;
+	int dragAppIdx;
 	int monitorIndex;
 	int width;
 	int height;
@@ -148,88 +148,27 @@ static void setWindowOpacity(Display *dpy, Window win, double opacity)
 	XChangeProperty(dpy, win, atom, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)&card, 1);
 }
 
-static void hideDragWindow(VeilState *state)
+static void drawLocatorDragIcon(
+	VeilCanvas *c,
+	const HandlerSession *session,
+	const VeilTokens *t,
+	double w,
+	double h,
+	HandlerDropAction displayAction,
+	void *userData
+)
 {
-	if (gLoc.dragWinMapped && gLoc.dragWin != None && state != NULL && state->display != NULL)
-	{
-		XUnmapWindow(state->display, gLoc.dragWin);
-		XFlush(state->display);
-	}
-	gLoc.dragWinMapped = false;
-}
-
-static void renderDragWindow(VeilState *state, int rootX, int rootY)
-{
-	if (state == NULL || state->display == NULL || state->renderer == NULL || !gLoc.dragActive || gLoc.pressedIndex < 0 || gLoc.pressedIndex >= gLoc.filteredCount)
+	(void)session;
+	VeilState *state = (VeilState *)userData;
+	if (state == NULL || gLoc.dragAppIdx < 0 || gLoc.dragAppIdx >= state->appCount)
 	{
 		return;
 	}
-	double s = state->uiScale > 0.1 ? state->uiScale : 1.0;
-	double logicalBox = 88.0;
-	int physSz = (int)llround(logicalBox * s);
-	if (physSz < 32)
-	{
-		physSz = 32;
-	}
-	if (gLoc.dragWin != None && gLoc.dragWinSize != physSz)
-	{
-		hideDragWindow(state);
-		if (gLoc.dragTarget != NULL)
-		{
-			veilRenderTargetDestroy(gLoc.dragTarget);
-			gLoc.dragTarget = NULL;
-		}
-		XDestroyWindow(state->display, gLoc.dragWin);
-		gLoc.dragWin = None;
-		gLoc.dragWinSize = 0;
-	}
-	int wx = rootX - physSz / 2;
-	int wy = rootY - physSz / 2;
-	if (gLoc.dragWin == None)
-	{
-		gLoc.dragWin = veilX11CreateArgbWindow(state, wx, wy, physSz, physSz, true, VEIL_WINTYPE_POPUP, "veilLocatorDrag", "Locator Drag", ExposureMask);
-		if (gLoc.dragWin == None)
-		{
-			return;
-		}
-		XserverRegion empty = XFixesCreateRegion(state->display, NULL, 0);
-		XFixesSetWindowShapeRegion(state->display, gLoc.dragWin, ShapeInput, 0, 0, empty);
-		XFixesDestroyRegion(state->display, empty);
-		gLoc.dragTarget = veilRenderTargetCreate(state->renderer, gLoc.dragWin, state->argbVisual, 32, physSz, physSz);
-		gLoc.dragWinSize = physSz;
-	}
-	else
-	{
-		XMoveWindow(state->display, gLoc.dragWin, wx, wy);
-	}
-	if (!gLoc.dragWinMapped)
-	{
-		XMapRaised(state->display, gLoc.dragWin);
-		gLoc.dragWinMapped = true;
-	}
-	else
-	{
-		XRaiseWindow(state->display, gLoc.dragWin);
-	}
-	if (gLoc.dragTarget == NULL)
-	{
-		return;
-	}
-	VeilCanvas *c = veilRenderTargetBegin(gLoc.dragTarget);
-	if (c == NULL)
-	{
-		return;
-	}
-	veilCanvasSetScale(c, s);
-	const VeilTokens *t = &state->tokens;
-	veilCanvasClear(c, veilColorAlpha(t->panelSurface, 0.0));
-	int appIdx = gLoc.filteredIndices[gLoc.pressedIndex];
-	const VeilAppEntry *app = &state->apps[appIdx];
+	const VeilAppEntry *app = &state->apps[gLoc.dragAppIdx];
 	double dsz = 56.0;
-	double dx = (logicalBox - dsz) * 0.5;
-	double dy = (logicalBox - dsz) * 0.5;
-	VeilImage *img = veilAppsGetIcon(state, appIdx);
-	veilCanvasSetAlpha(c, gLoc.dragInDockZone ? 1.0 : 0.88);
+	double dx = (w - dsz) * 0.5;
+	double dy = (h - dsz) * 0.5;
+	VeilImage *img = veilAppsGetIcon(state, gLoc.dragAppIdx);
 	if (img != NULL)
 	{
 		veilCanvasImage(c, img, dx, dy, dsz, dsz, t->radiusSmall, 1.0);
@@ -241,15 +180,13 @@ static void renderDragWindow(VeilState *state, int rootX, int rootY)
 		double mw = veilDrawMeasureTextPlain(c, t->fontFamily, 18.0, true, chBuf);
 		veilDrawTextPlain(c, t->fontFamily, 18.0, true, t->textPrimary, dx + (dsz - mw) * 0.5, dy + dsz * 0.5 + 6.0, chBuf);
 	}
-	if (gLoc.dragInDockZone && !veilStateIsAppPinned(state, app->id))
+	if (displayAction != HANDLER_ACTION_NONE && !veilStateIsAppPinned(state, app->id))
 	{
 		double bx = dx + dsz - 4.0;
 		double by = dy + 4.0;
 		veilCanvasFillCircle(c, bx, by, 10.0, t->accent);
 		veilDrawIcon(c, VEIL_ICON_PLUS, bx, by, 9.0, t->accentText);
 	}
-	veilCanvasSetAlpha(c, 1.0);
-	veilRenderTargetEnd(gLoc.dragTarget, c);
 }
 
 void veilLocatorInit(VeilState *state)
@@ -259,8 +196,15 @@ void veilLocatorInit(VeilState *state)
 	gLoc.hoveredIndex = -1;
 	gLoc.selectedIndex = -1;
 	gLoc.pressedIndex = -1;
+	gLoc.dragAppIdx = -1;
 	gLoc.dragActive = false;
 	gLoc.lastCursor = VEIL_CURSOR_DEFAULT;
+	handlerSessionInit(&gLoc.dragSession);
+	if (state != NULL)
+	{
+		handlerPreviewInit(&gLoc.dragPreview, state->display, state->screen, state->argbVisual, 32, state->renderer);
+		handlerPreviewSetRenderer(&gLoc.dragPreview, drawLocatorDragIcon, state, 72.0, 72.0);
+	}
 	veilScrollInit(&gLoc.scroll, 0.22);
 	veilSpringInit(&gLoc.fadeSpring, 0.0, 520.0, 42.0);
 	veilSpringInit(&gLoc.openSpring, 0.0, 340.0, 26.0);
@@ -293,7 +237,12 @@ void veilLocatorClose(VeilState *state)
 	}
 	gLoc.pressedIndex = -1;
 	gLoc.dragActive = false;
-	hideDragWindow(state);
+	gLoc.dragAppIdx = -1;
+	handlerSessionCancel(&gLoc.dragSession, true);
+	if (state != NULL)
+	{
+		handlerPreviewSync(&gLoc.dragPreview, &gLoc.dragSession, &state->tokens, state->uiScale);
+	}
 	veilInputSetFocus(&gLoc.searchInput, false, veilAnimNowSec(), state != NULL ? state->config.reducedMotion : true);
 	if (gLoc.win != None && state != NULL && state->display != NULL)
 	{
@@ -410,6 +359,12 @@ bool veilLocatorUpdate(VeilState *state, double dt)
 	{
 		gLoc.hoverSprings[i].target = (i == gLoc.hoveredIndex || i == gLoc.selectedIndex) ? 1.0 : 0.0;
 		active |= veilSpringStep(&gLoc.hoverSprings[i], dt, reduced);
+	}
+	if (gLoc.dragSession.phase == HANDLER_PHASE_DRAGGING || gLoc.dragSession.phase == HANDLER_PHASE_RETURNING)
+	{
+		bool dragStep = handlerSessionStep(&gLoc.dragSession, dt, reduced);
+		handlerPreviewSync(&gLoc.dragPreview, &gLoc.dragSession, &state->tokens, state->uiScale);
+		active |= dragStep;
 	}
 	return active;
 }
@@ -667,23 +622,20 @@ bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 
 		if (gLoc.pressedIndex >= 0 && !gLoc.pressedPinBtn)
 		{
-			gLoc.dragCurX = mx;
-			gLoc.dragCurY = my;
-			if (!gLoc.dragActive && hypot(mx - gLoc.pressStartX, my - gLoc.pressStartY) > 8.0)
+			int appIdx = gLoc.filteredIndices[gLoc.pressedIndex];
+			bool canPin = (state->apps[appIdx].id[0] != '\0' && !veilStateIsAppPinned(state, state->apps[appIdx].id));
+			HandlerDropZone zone = { 1, 0.0, (double)gLoc.height - 120.0, (double)gLoc.width, 120.0, HANDLER_PAYLOAD_APP, HANDLER_ACTION_LINK, canPin, NULL };
+			bool justStarted = false;
+			bool prevDockZone = gLoc.dragInDockZone;
+			if (handlerSessionUpdatePointer(&gLoc.dragSession, mx, my, (double)ev->xmotion.x_root, (double)ev->xmotion.y_root, false, false, false, &zone, 1, &justStarted))
 			{
 				gLoc.dragActive = true;
-			}
-			if (gLoc.dragActive)
-			{
-				bool prevDockZone = gLoc.dragInDockZone;
-				int appIdx = gLoc.filteredIndices[gLoc.pressedIndex];
-				bool canPin = (state->apps[appIdx].id[0] != '\0' && !veilStateIsAppPinned(state, state->apps[appIdx].id));
-				gLoc.dragInDockZone = canPin && (my >= (double)gLoc.height - 120.0);
+				gLoc.dragInDockZone = (gLoc.dragSession.hoveredZoneId == 1);
 				if (gLoc.dragInDockZone != prevDockZone)
 				{
 					veilIpcSend(gLoc.dragInDockZone ? "dock-drop-hover 1" : "dock-drop-hover 0");
 				}
-				renderDragWindow(state, ev->xmotion.x_root, ev->xmotion.y_root);
+				handlerPreviewSync(&gLoc.dragPreview, &gLoc.dragSession, &state->tokens, state->uiScale);
 				return true;
 			}
 		}
@@ -789,6 +741,18 @@ bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 			gLoc.dragCurY = my;
 			gLoc.dragActive = false;
 			gLoc.dragInDockZone = false;
+			if (!gLoc.pressedPinBtn)
+			{
+				int appIdx = gLoc.filteredIndices[hit];
+				gLoc.dragAppIdx = appIdx;
+				HandlerPayload payload;
+				handlerPayloadInit(&payload);
+				if (handlerPayloadSetApp(&payload, state->apps[appIdx].id, state->apps[appIdx].name))
+				{
+					handlerSessionArm(&gLoc.dragSession, mx, my, (double)ev->xbutton.x_root, (double)ev->xbutton.y_root, &payload);
+				}
+				handlerPayloadDestroy(&payload);
+			}
 			return true;
 		}
 		gLoc.pressedIndex = -1;
@@ -815,7 +779,8 @@ bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 			gLoc.pressedPinBtn = false;
 			gLoc.dragActive = false;
 			gLoc.dragInDockZone = false;
-			hideDragWindow(state);
+			handlerSessionFinish(&gLoc.dragSession, wasDrag && inDock, state->config.reducedMotion, NULL);
+			handlerPreviewSync(&gLoc.dragPreview, &gLoc.dragSession, &state->tokens, state->uiScale);
 
 			if (wasDrag)
 			{
@@ -856,16 +821,8 @@ bool veilLocatorHandleEvent(VeilState *state, const XEvent *ev)
 void veilLocatorDestroy(VeilState *state)
 {
 	veilLocatorClose(state);
-	if (gLoc.dragTarget != NULL)
-	{
-		veilRenderTargetDestroy(gLoc.dragTarget);
-		gLoc.dragTarget = NULL;
-	}
-	if (gLoc.dragWin != None && state != NULL && state->display != NULL)
-	{
-		XDestroyWindow(state->display, gLoc.dragWin);
-		gLoc.dragWin = None;
-	}
+	handlerPreviewDestroy(&gLoc.dragPreview);
+	handlerSessionDestroy(&gLoc.dragSession);
 	if (gLoc.target != NULL)
 	{
 		veilRenderTargetDestroy(gLoc.target);

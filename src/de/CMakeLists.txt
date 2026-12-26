@@ -28,6 +28,7 @@ target_include_directories(gellium_de_services PUBLIC
 target_link_libraries(gellium_de_services PUBLIC
 	corban_renderer
 	corban_x11
+	handler
 	${XRANDR_LIBRARIES}
 	${XRENDER_LIBRARIES}
 	${XFIXES_LIBRARIES}

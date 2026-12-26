@@ -10,6 +10,16 @@
 #define CAN_OPENER_PATH_MAX 4096
 #define CAN_OPENER_NAME_MAX 256
 #define CAN_OPENER_MAX_ENTRIES 4096
+#define CAN_OPENER_MAX_FILTERS 16
+#define CAN_OPENER_MAX_PATTERNS 32
+
+typedef struct
+{
+	char label[96];
+	char patterns[CAN_OPENER_MAX_PATTERNS][128];
+	bool isMime[CAN_OPENER_MAX_PATTERNS];
+	int patternCount;
+} CanOpenerFilter;
 
 typedef enum
 {
@@ -52,6 +62,9 @@ typedef struct
 	CanOpenerPlace places[VEIL_PLACES_MAX];
 	int placeCount;
 	VeilPlacesList placesList;
+	CanOpenerFilter filters[CAN_OPENER_MAX_FILTERS];
+	int filterCount;
+	int activeFilter;
 } CanOpenerModel;
 
 void canOpenerModelInit(CanOpenerModel *model, CanOpenerMode mode);
@@ -69,5 +82,8 @@ bool canOpenerCreateDir(const char *parentDir, const char *name, char *outPath, 
 bool canOpenerBuildSavePath(const char *dirPath, const char *fileName, char *outPath, size_t outSize);
 bool canOpenerFormatFileUri(const char *absPath, char *outUri, size_t outSize);
 void canOpenerFormatSize(uint64_t bytes, bool isDir, char *outText, size_t outSize);
+bool canOpenerModelAddFilterSpec(CanOpenerModel *model, const char *spec);
+bool canOpenerModelSetActiveFilter(CanOpenerModel *model, int index);
+bool canOpenerModelMatchesActiveFilter(const CanOpenerModel *model, const char *fileName);
 
 #endif

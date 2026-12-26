@@ -182,6 +182,16 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 						idx = wmCompFindWindowIndex(comp, w->win);
 						w = &comp->windows[idx];
 					}
+					else if (w->overrideRedirect && (w->isDock || w->isLocator))
+					{
+						wmClientRestack(state);
+						idx = wmCompFindWindowIndex(comp, w->win);
+						if (idx < 0)
+						{
+							break;
+						}
+						w = &comp->windows[idx];
+					}
 					else if (w->overrideRedirect && !w->isDock && !w->isLocator)
 					{
 						wmCompRaiseWindowToTop(comp, w->win);
@@ -261,14 +271,48 @@ bool wmCompHandleEvent(WmState *state, const XEvent *ev)
 							wmCompRestackWindow(comp, ev->xconfigure.window, None);
 						}
 					}
-					else if (w->mapped)
+					else if (w->mapped && !w->isInputOnly && (w->isDock || w->isLocator))
+					{
+						int maxLocatorIdx = -1;
+						int minDockIdx = comp->windowCount;
+						for (int k = 0; k < comp->windowCount; k++)
+						{
+							const WmCompWindow *cw = &comp->windows[k];
+							if (!cw->mapped || cw->isInputOnly)
+							{
+								continue;
+							}
+							if (cw->isLocator && k > maxLocatorIdx)
+							{
+								maxLocatorIdx = k;
+							}
+							if (cw->isDock && k < minDockIdx)
+							{
+								minDockIdx = k;
+							}
+						}
+						if (maxLocatorIdx >= 0 && minDockIdx < maxLocatorIdx)
+						{
+							wmClientRestack(state);
+						}
+					}
+					else if (w->mapped && !w->isInputOnly && !w->isDock && !w->isLocator && !w->rules.isDesktop)
 					{
 						int aboveIdx = wmCompFindWindowIndex(comp, ev->xconfigure.above);
-						if (aboveIdx >= 0 && comp->windows[aboveIdx].overrideRedirect)
+						if (aboveIdx >= 0)
 						{
-							wmCompRestackWindow(comp, ev->xconfigure.window, ev->xconfigure.above);
+							const WmCompWindow *ab = &comp->windows[aboveIdx];
+							if (ab->overrideRedirect && ab->mapped && !ab->isInputOnly &&
+								!ab->isDock && !ab->isLocator && !ab->rules.isDesktop)
+							{
+								wmCompRestackWindow(comp, ev->xconfigure.window, ev->xconfigure.above);
+							}
+							else
+							{
+								wmCompRaiseWindowToTop(comp, w->win);
+							}
 						}
-						else if (!w->isDock && !w->isLocator && !w->rules.isDesktop)
+						else
 						{
 							wmCompRaiseWindowToTop(comp, w->win);
 						}

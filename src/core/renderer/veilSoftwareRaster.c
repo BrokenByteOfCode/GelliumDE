@@ -100,6 +100,21 @@ static void computeBounds(const VeilDrawCmd *cmd, int imgW, int imgH, int *x0Out
 		bx1 += pad;
 		by1 += pad;
 	}
+	else if (cmd->kind == VEIL_CMD_IMAGE && fabsf(cmd->angleRad) > 1e-4f)
+	{
+		float hw = cmd->w * 0.5f;
+		float hh = cmd->h * 0.5f;
+		float cx = cmd->x + hw;
+		float cy = cmd->y + hh;
+		float ca = fabsf(cosf(cmd->angleRad));
+		float sa = fabsf(sinf(cmd->angleRad));
+		float rx = hw * ca + hh * sa + 1.0f;
+		float ry = hw * sa + hh * ca + 1.0f;
+		bx0 = cx - rx;
+		by0 = cy - ry;
+		bx1 = cx + rx;
+		by1 = cy + ry;
+	}
 
 	float cx0 = cmd->clip.x;
 	float cy0 = cmd->clip.y;
@@ -571,10 +586,82 @@ void veilSoftwareRasterImage(uint32_t *pixels, int stridePx, int imgW, int imgH,
 	float sxScale = srcW / cmd->w;
 	float syScale = srcH / cmd->h;
 	float alphaMod = (float)cmd->color0.a;
+	bool rotated = fabsf(cmd->angleRad) > 1e-4f;
+	float cosA = rotated ? cosf(-cmd->angleRad) : 1.0f;
+	float sinA = rotated ? sinf(-cmd->angleRad) : 0.0f;
 
 	for (int y = y0; y < y1; y++)
 	{
 		float py = (float)y + 0.5f;
+		uint32_t *row = pixels + y * stridePx;
+
+		if (rotated)
+		{
+			float dy = py - cy;
+			for (int x = x0; x < x1; x++)
+			{
+				float px = (float)x + 0.5f;
+				float dx = px - cx;
+				float lx = dx * cosA - dy * sinA;
+				float ly = dx * sinA + dy * cosA;
+				if (lx < -halfW - 0.5f || lx > halfW + 0.5f || ly < -halfH - 0.5f || ly > halfH + 0.5f)
+				{
+					continue;
+				}
+				float d = sdRoundedBox(lx, ly, halfW, halfH, r);
+				float mask = clampf(0.5f - d, 0.0f, 1.0f);
+				if (mask <= 0.001f)
+				{
+					continue;
+				}
+
+				float fy = srcY0 + (ly + halfH) * syScale - 0.5f;
+				if (fy < srcY0)
+				{
+					fy = srcY0;
+				}
+				if (fy > srcYMax)
+				{
+					fy = srcYMax;
+				}
+				int sy0 = (int)fy;
+				int sy1 = (float)(sy0 + 1) <= srcYMax ? sy0 + 1 : sy0;
+				float wy = clampf(fy - (float)sy0, 0.0f, 1.0f);
+
+				float fx = srcX0 + (lx + halfW) * sxScale - 0.5f;
+				if (fx < srcX0)
+				{
+					fx = srcX0;
+				}
+				if (fx > srcXMax)
+				{
+					fx = srcXMax;
+				}
+				int sx0 = (int)fx;
+				int sx1 = (float)(sx0 + 1) <= srcXMax ? sx0 + 1 : sx0;
+				float wx = clampf(fx - (float)sx0, 0.0f, 1.0f);
+
+				uint32_t c00 = src->pixels[sy0 * src->width + sx0];
+				uint32_t c10 = src->pixels[sy0 * src->width + sx1];
+				uint32_t c01 = src->pixels[sy1 * src->width + sx0];
+				uint32_t c11 = src->pixels[sy1 * src->width + sx1];
+
+				float w00 = (1.0f - wx) * (1.0f - wy);
+				float w10 = wx * (1.0f - wy);
+				float w01 = (1.0f - wx) * wy;
+				float w11 = wx * wy;
+
+				float sa = (((c00 >> 24) & 0xFFu) * w00 + ((c10 >> 24) & 0xFFu) * w10 + ((c01 >> 24) & 0xFFu) * w01 + ((c11 >> 24) & 0xFFu) * w11) * (1.0f / 255.0f);
+				float sr = (((c00 >> 16) & 0xFFu) * w00 + ((c10 >> 16) & 0xFFu) * w10 + ((c01 >> 16) & 0xFFu) * w01 + ((c11 >> 16) & 0xFFu) * w11) * (1.0f / 255.0f);
+				float sg = (((c00 >> 8) & 0xFFu) * w00 + ((c10 >> 8) & 0xFFu) * w10 + ((c01 >> 8) & 0xFFu) * w01 + ((c11 >> 8) & 0xFFu) * w11) * (1.0f / 255.0f);
+				float sb = ((c00 & 0xFFu) * w00 + (c10 & 0xFFu) * w10 + (c01 & 0xFFu) * w01 + (c11 & 0xFFu) * w11) * (1.0f / 255.0f);
+
+				float scale = alphaMod * mask;
+				blendPixelPremul(&row[x], sr * scale, sg * scale, sb * scale, sa * scale);
+			}
+			continue;
+		}
+
 		float fy = srcY0 + (py - cmd->y) * syScale - 0.5f;
 		if (fy < srcY0)
 		{
@@ -587,7 +674,6 @@ void veilSoftwareRasterImage(uint32_t *pixels, int stridePx, int imgW, int imgH,
 		int sy0 = (int)fy;
 		int sy1 = (float)(sy0 + 1) <= srcYMax ? sy0 + 1 : sy0;
 		float wy = clampf(fy - (float)sy0, 0.0f, 1.0f);
-		uint32_t *row = pixels + y * stridePx;
 
 		for (int x = x0; x < x1; x++)
 		{
@@ -635,4 +721,65 @@ void veilSoftwareRasterImage(uint32_t *pixels, int stridePx, int imgW, int imgH,
 			blendPixelPremul(&row[x], sr * scale, sg * scale, sb * scale, sa * scale);
 		}
 	}
+}
+
+VeilImage *veilCanvasRasterizeToImage(const VeilCanvas *canvas)
+{
+	if (canvas == NULL || canvas->width <= 0 || canvas->height <= 0)
+	{
+		return NULL;
+	}
+
+	VeilImage *img = veilImageCreate(canvas->width, canvas->height);
+	if (img == NULL || img->pixels == NULL)
+	{
+		return NULL;
+	}
+
+	float ca = (float)canvas->clearColor.a;
+	uint32_t clearPx = veilSoftwarePackPremul(
+		(float)canvas->clearColor.r * ca,
+		(float)canvas->clearColor.g * ca,
+		(float)canvas->clearColor.b * ca,
+		ca
+	);
+	int total = img->width * img->height;
+	for (int i = 0; i < total; i++)
+	{
+		img->pixels[i] = clearPx;
+	}
+
+	const uint8_t *atlas = NULL;
+	int atlasSize = 0;
+	if (canvas->font != NULL)
+	{
+		atlas = veilFontAtlasData(canvas->font, &atlasSize, NULL);
+	}
+
+	for (int i = 0; i < canvas->cmdCount; i++)
+	{
+		const VeilDrawCmd *cmd = &canvas->cmds[i];
+		switch (cmd->kind)
+		{
+			case VEIL_CMD_RECT:
+				veilSoftwareRasterRect(img->pixels, img->width, img->width, img->height, cmd);
+				break;
+			case VEIL_CMD_CIRCLE:
+				veilSoftwareRasterCircle(img->pixels, img->width, img->width, img->height, cmd);
+				break;
+			case VEIL_CMD_LINE:
+				veilSoftwareRasterLine(img->pixels, img->width, img->width, img->height, cmd);
+				break;
+			case VEIL_CMD_GLYPH:
+				veilSoftwareRasterGlyph(img->pixels, img->width, img->width, img->height, cmd, atlas, atlasSize);
+				break;
+			case VEIL_CMD_IMAGE:
+				veilSoftwareRasterImage(img->pixels, img->width, img->width, img->height, cmd);
+				break;
+			default:
+				break;
+		}
+	}
+
+	return img;
 }

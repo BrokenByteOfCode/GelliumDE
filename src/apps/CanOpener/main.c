@@ -93,6 +93,10 @@ static void printSelection(const CanOpenerApp *app)
 
 static void parseCliArgs(int argc, char **argv, CanOpenerModel *model, char *initialName, size_t nameSize)
 {
+	char initialDir[CAN_OPENER_PATH_MAX];
+	initialDir[0] = '\0';
+	int activeFilterIdx = -1;
+
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc)
@@ -127,11 +131,24 @@ static void parseCliArgs(int argc, char **argv, CanOpenerModel *model, char *ini
 		}
 		else if (strcmp(argv[i], "--dir") == 0 && i + 1 < argc)
 		{
-			canOpenerModelLoadDir(model, argv[++i]);
+			snprintf(initialDir, sizeof(initialDir), "%s", argv[++i]);
 		}
 		else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc)
 		{
 			snprintf(initialName, nameSize, "%s", argv[++i]);
+		}
+		else if ((strcmp(argv[i], "--filter") == 0 || strcmp(argv[i], "--accept") == 0) && i + 1 < argc)
+		{
+			canOpenerModelAddFilterSpec(model, argv[++i]);
+		}
+		else if (strcmp(argv[i], "--active-filter") == 0 && i + 1 < argc)
+		{
+			char *end = NULL;
+			long parsed = strtol(argv[++i], &end, 10);
+			if (end != NULL && *end == '\0' && parsed >= 0 && parsed < CAN_OPENER_MAX_FILTERS)
+			{
+				activeFilterIdx = (int)parsed;
+			}
 		}
 		else if (strcmp(argv[i], "--multiple") == 0)
 		{
@@ -141,6 +158,21 @@ static void parseCliArgs(int argc, char **argv, CanOpenerModel *model, char *ini
 		{
 			model->printUri = true;
 		}
+	}
+
+	if (activeFilterIdx >= 0)
+	{
+		canOpenerModelSetActiveFilter(model, activeFilterIdx);
+	}
+	if (initialDir[0] != '\0')
+	{
+		canOpenerModelLoadDir(model, initialDir);
+	}
+	else if (model->filterCount > 0 || model->mode == CAN_OPENER_MODE_DIR)
+	{
+		char reloadDir[CAN_OPENER_PATH_MAX];
+		snprintf(reloadDir, sizeof(reloadDir), "%s", model->currentDir);
+		canOpenerModelLoadDir(model, reloadDir);
 	}
 }
 

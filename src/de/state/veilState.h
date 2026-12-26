@@ -30,6 +30,8 @@ typedef struct
 typedef struct
 {
 	Window xid;
+	Window frameXid;
+	int frameTop;
 	char title[256];
 	char wmClass[128];
 	bool minimized;

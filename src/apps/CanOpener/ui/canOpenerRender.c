@@ -148,7 +148,22 @@ CanOpenerLayout canOpenerComputeLayout(const CanOpenerApp *app)
 	double cancelW = 92.0;
 	lay.acceptBtn = (VeilRect){ w - pad - acceptW, footY, acceptW, 34.0 };
 	lay.cancelBtn = (VeilRect){ lay.acceptBtn.x - 10.0 - cancelW, footY, cancelW, 34.0 };
-	double nameW = lay.cancelBtn.x - contentX - 14.0;
+	double rightEdge = lay.cancelBtn.x;
+	if (app->model.filterCount > 0 && app->model.mode != CAN_OPENER_MODE_DIR)
+	{
+		double fw = app->model.mode == CAN_OPENER_MODE_SAVE ? 148.0 : 176.0;
+		double maxFw = lay.cancelBtn.x - contentX - 130.0;
+		if (maxFw > 72.0)
+		{
+			if (fw > maxFw)
+			{
+				fw = maxFw;
+			}
+			lay.filterBtn = (VeilRect){ lay.cancelBtn.x - 10.0 - fw, footY, fw, 34.0 };
+			rightEdge = lay.filterBtn.x;
+		}
+	}
+	double nameW = rightEdge - contentX - 14.0;
 	if (nameW < 120.0)
 	{
 		nameW = 120.0;
@@ -271,7 +286,29 @@ static void renderFooter(VeilCanvas *c, const VeilTokens *t, const CanOpenerApp 
 			snprintf(summary, sizeof(summary), corbanI18nGetCurrent("%d items selected"), selCount);
 		}
 		VeilColor sumCol = (app->statusMessage[0] != '\0' && app->statusIsError) ? t->danger : t->textSecondary;
-		veilDrawTextEllipsizedPlain(c, t->fontFamily, 12.0, false, sumCol, 16.0, h - lay->footerH + 36.0, lay->cancelBtn.x - 28.0, summary);
+		double summaryRight = (lay->filterBtn.w > 24.0) ? lay->filterBtn.x : lay->cancelBtn.x;
+		veilDrawTextEllipsizedPlain(c, t->fontFamily, 12.0, false, sumCol, 16.0, h - lay->footerH + 36.0, summaryRight - 28.0, summary);
+	}
+
+	if (lay->filterBtn.w > 24.0 && app->model.filterCount > 0)
+	{
+		int fIdx = app->model.activeFilter;
+		if (fIdx < 0 || fIdx >= app->model.filterCount)
+		{
+			fIdx = 0;
+		}
+		bool canSwitch = app->model.filterCount > 1;
+		veilUiDrawButton(
+			c,
+			t,
+			lay->filterBtn,
+			app->model.filters[fIdx].label,
+			VEIL_BTN_SUBTLE,
+			canSwitch,
+			VEIL_ICON_CHEVRON_DOWN,
+			app->hoveredFilter && canSwitch,
+			false
+		);
 	}
 
 	bool canAcc = canOpenerCanAccept(app);
@@ -356,7 +393,8 @@ void canOpenerRender(VeilState *state, CanOpenerApp *app)
 		veilCanvasPushClip(c, lay.listRect.x + 1.0, lay.listRect.y + 1.0, lay.listRect.w - 2.0, lay.listRect.h - 2.0);
 		if (app->model.entryCount == 0)
 		{
-			veilUiDrawEmptyListState(c, t, lay.listRect, "This folder is empty.");
+			const char *emptyMsg = app->model.filterCount > 0 ? "No matching files in this folder." : "This folder is empty.";
+			veilUiDrawEmptyListState(c, t, lay.listRect, emptyMsg);
 		}
 		else
 		{

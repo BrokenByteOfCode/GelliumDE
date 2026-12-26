@@ -215,6 +215,7 @@ void fmWindowInit(VeilState *state, FmApp *app)
 	}
 
 	app->focus = FM_FOCUS_LIST;
+	fmDragInit(state, app);
 	fmSyncInputs(state, app);
 	fmUpdatePreview(app);
 	XMapRaised(state->display, app->win);
@@ -224,6 +225,7 @@ void fmWindowInit(VeilState *state, FmApp *app)
 
 void fmWindowDestroy(VeilState *state, FmApp *app)
 {
+	fmDragDestroy(app);
 	fmInfoSessionStop(&app->infoModal.session);
 	if (app->previewImg != NULL)
 	{
@@ -279,6 +281,7 @@ bool fmWindowUpdate(VeilState *state, FmApp *app, double dt)
 	active |= veilInputUpdate(&app->pathInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->filterInput, dt, reduced, nowSec);
 	active |= veilInputUpdate(&app->promptInput, dt, reduced, nowSec);
+	active |= fmDragUpdate(state, app, dt);
 	return active;
 }
 
@@ -293,6 +296,10 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 	else if (app->focus == FM_FOCUS_PROMPT && app->promptKind != FM_PROMPT_DELETE) { activeIn = &app->promptInput; }
 
 	bool pasteChanged = false;
+	if (fmDragHandleEvent(state, app, ev))
+	{
+		return;
+	}
 	if (veilInputX11HandleSelectionEvent(state->display, ev, activeIn, nowSec, &pasteChanged))
 	{
 		if (pasteChanged)
@@ -409,6 +416,10 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 			}
 			double mx = (double)latest.xmotion.x / s;
 			double my = (double)latest.xmotion.y / s;
+			if (fmDragHandleMotion(state, app, &latest.xmotion, mx, my))
+			{
+				break;
+			}
 			FmLayout lay = fmComputeLayout(app);
 			if (app->pathInput.dragging)
 			{
@@ -539,6 +550,10 @@ void fmWindowHandleEvent(VeilState *state, FmApp *app, const XEvent *ev)
 			break;
 		}
 		case ButtonRelease:
+			if (ev->xbutton.button == Button1)
+			{
+				fmDragHandleRelease(state, app, &ev->xbutton);
+			}
 			veilInputMouseUp(&app->pathInput);
 			veilInputMouseUp(&app->filterInput);
 			veilInputMouseUp(&app->promptInput);
