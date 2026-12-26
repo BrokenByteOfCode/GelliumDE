@@ -245,7 +245,7 @@ int nmParseIwctlKnown(const char *text, NmSavedConn *out, int maxCount)
 		NmSavedConn *sc = &out[count++];
 		memset(sc, 0, sizeof(*sc));
 		snprintf(sc->name, sizeof(sc->name), "%s", name);
-		snprintf(sc->uuid, sizeof(sc->uuid), "%s", name);
+		snprintf(sc->uuid, sizeof(sc->uuid), "%.*s", (int)(sizeof(sc->uuid) - 1), name);
 		snprintf(sc->type, sizeof(sc->type), "%s", "wifi");
 	}
 	return count;
@@ -314,7 +314,7 @@ int nmParseConnmanServices(
 			{
 				NmDeviceInfo *d = &outDevs[devCount++];
 				memset(d, 0, sizeof(*d));
-				snprintf(d->name, sizeof(d->name), "%s", name[0] != '\0' ? name : "Ethernet");
+				snprintf(d->name, sizeof(d->name), "%.*s", (int)(sizeof(d->name) - 1), name[0] != '\0' ? name : "Ethernet");
 				snprintf(d->type, sizeof(d->type), "%s", "ethernet");
 				snprintf(d->state, sizeof(d->state), "%s", active ? "connected" : "disconnected");
 				snprintf(d->connection, sizeof(d->connection), "%s", id);
@@ -645,7 +645,7 @@ bool nmAltQuerySnapshot(NetManagerKind preferred, NmSnapshot *out, bool rescan)
 				out->deviceCount = n;
 				out->wifiHardwarePresent = true;
 				out->wifiEnabled = powered;
-				snprintf(out->primaryWifiDev, sizeof(out->primaryWifiDev), "%s", out->devices[0].name);
+				snprintf(out->primaryWifiDev, sizeof(out->primaryWifiDev), "%.*s", (int)(sizeof(out->primaryWifiDev) - 1), out->devices[0].name);
 				if (rescan)
 				{
 					const char *scanArgs[] = { "iwctl", "station", out->primaryWifiDev, "scan", NULL };
